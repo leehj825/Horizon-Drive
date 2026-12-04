@@ -24,7 +24,7 @@ export interface CarModel {
   dispose(): void;
 }
 
-export type CarShape = 'coupe' | 'hatch' | 'muscle' | 'hyper';
+export type CarShape = 'coupe' | 'hatch' | 'muscle' | 'hyper' | 'super1' | 'super2' | 'super3' | 'super4' | 'super5';
 
 export interface CarStyle {
   color: number;
@@ -47,10 +47,15 @@ const SHAPES: Record<CarShape, ShapeDims> = {
   hatch: { len: 3.8, width: 1.85, bodyH: 0.46, bodyY: 0.56, hoodLen: 0.95, hoodY: 0.82, scoop: false, cabinW: 1.55, cabinH: 0.62, cabinLen: 2.2, cabinZ: -0.3, cabinY: 1.08, wing: 1.2, wingY: 1.22, wheelR: 0.42, wheelZ: 1.2, wheelX: 0.96 },
   muscle: { len: 4.7, width: 2.02, bodyH: 0.46, bodyY: 0.56, hoodLen: 2.0, hoodY: 0.82, scoop: true, cabinW: 1.6, cabinH: 0.48, cabinLen: 1.7, cabinZ: -0.55, cabinY: 1.0, wing: 1.9, wingY: 0.98, wheelR: 0.43, wheelZ: 1.55, wheelX: 1.04 },
   hyper: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
+  super1: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
+  super2: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
+  super3: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
+  super4: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
+  super5: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
 };
 
 /** How far the rear window leans back (bigger = fastback). */
-const RAKE: Record<CarShape, number> = { coupe: 0.3, hatch: 0.1, muscle: 0.45, hyper: 0.5 };
+const RAKE: Record<CarShape, number> = { coupe: 0.3, hatch: 0.1, muscle: 0.45, hyper: 0.5, super1: 0.5, super2: 0.5, super3: 0.5, super4: 0.5, super5: 0.5 };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // shared helpers
@@ -325,6 +330,10 @@ export function buildCar(style: CarStyle): CarModel {
     paint.map = cmf.paintTexture(style.color);
     paint.color.setHex(0xffffff);
     paint.roughness = 0.4; paint.metalness = 0.25;
+    if (cmf.maps) {
+      paint.normalMap = cmf.maps.normal; paint.metalnessMap = cmf.maps.metalRough; paint.roughnessMap = cmf.maps.metalRough;
+      paint.roughness = 1; paint.metalness = 1;
+    }
     if (cmf.emissive) { paint.emissiveMap = cmf.emissive; paint.emissive.setHex(0xffffff); paint.emissiveIntensity = 1; }
     paint.needsUpdate = true;
     const vis = new THREE.Mesh(cmf.body, paint);
@@ -430,7 +439,7 @@ export function buildCar(style: CarStyle): CarModel {
   }
 
   // wheels: rounded tyre + rim (barrel, face, spokes, lip, hub) merged into one mesh
-  let wheelR = cmf ? cmf.wheels.reduce((a, w) => a + w.radius, 0) / cmf.wheels.length * scale : D.wheelR;
+  let wheelR = cmf && cmf.wheels.length ? cmf.wheels.reduce((a, w) => a + w.radius, 0) / cmf.wheels.length * scale : D.wheelR;
   const frontPivots: THREE.Object3D[] = [];
   const wheelMeshes: THREE.Object3D[] = [];
   if (cmf) {

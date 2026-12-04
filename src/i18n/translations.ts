@@ -229,6 +229,11 @@ export const TRANSLATIONS = {
       hatch: { name: 'Rally Hatch', desc: 'Short and grippy. Great on dirt, snow and tight corners.' },
       muscle: { name: 'Road Muscle', desc: 'Heavy hitter: strong acceleration and wall-tough, loose in corners.' },
       hyper: { name: 'Neon Hyper', desc: 'Fastest and nitro-hungry. Low, wide, unforgiving.' },
+      super1: { name: 'Apex One', desc: 'Top-end supercar with strong nitro. Stable at speed.' },
+      super2: { name: 'Vortex', desc: 'Quick off the line with extra grip.' },
+      super3: { name: 'Specter', desc: 'Very high top speed, a bit loose in corners.' },
+      super4: { name: 'Falcon', desc: 'Balanced all-rounder with a tough shell.' },
+      super5: { name: 'Titan GT', desc: 'The flagship: fast, grippy and nitro-rich.' },
     },
     upgrades: {
       engine: { name: 'Engine', desc: 'Raises top speed.' },
@@ -517,6 +522,11 @@ export const TRANSLATIONS = {
       hatch: { name: '랠리 해치', desc: '짧고 접지력이 좋아 비포장·눈길·급코너에 강합니다.' },
       muscle: { name: '로드 머슬', desc: '강한 가속과 튼튼한 차체. 코너에서는 미끄럽습니다.' },
       hyper: { name: '네온 하이퍼', desc: '가장 빠르고 니트로를 많이 씁니다. 낮고 넓어 다루기 어렵습니다.' },
+      super1: { name: '에이펙스 원', desc: '최고 속도와 니트로가 강한 슈퍼카. 고속에서 안정적입니다.' },
+      super2: { name: '보텍스', desc: '출발 가속이 빠르고 접지력이 좋습니다.' },
+      super3: { name: '스펙터', desc: '매우 높은 최고 속도. 코너에서는 조금 미끄럽습니다.' },
+      super4: { name: '팔콘', desc: '균형 잡힌 만능형, 튼튼한 차체.' },
+      super5: { name: '타이탄 GT', desc: '최상위 모델: 빠르고 접지력이 좋고 니트로가 풍부합니다.' },
     },
     upgrades: {
       engine: { name: '엔진', desc: '최고 속도 증가.' },

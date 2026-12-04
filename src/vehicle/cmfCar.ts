@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarShape } from './CarMeshBuilder';
 
 /** Which .cmf file (public/models) replaces the hand-built body of each shape. The hatch has no custom model. */
 const FILES: Partial<Record<CarShape, string>> = { coupe: 'sports_car', muscle: 'musclecar', hyper: 'supercar' };
+/** One-piece .glb supercars (no separate wheels, so the wheels do not spin or steer). */
+const GLB_FILES: Partial<Record<CarShape, string>> = { super1: 'supercar1', super2: 'supercar2', super3: 'supercar3', super4: 'supercar4', super5: 'supercar5' };
 
 export interface CmfWheel { geo: THREE.BufferGeometry; cx: number; cy: number; cz: number; radius: number }
 
@@ -13,6 +16,10 @@ export interface CmfCar {
   width: number;
   height: number;
   emissive: THREE.Texture | null;
+  /** Extra PBR maps for the .glb cars. */
+  maps?: { normal: THREE.Texture | null; metalRough: THREE.Texture | null };
+  /** Half length of the model, for scaling to the car's length. */
+  length?: number;
   /** Atlas texture with the body paint recoloured (cached per colour). */
   paintTexture(color: number): THREE.Texture;
 }
@@ -98,6 +105,62 @@ async function decode(buf: ArrayBuffer): Promise<CmfCar> {
   return { body, wheels, width: header.vehicle.width, height: header.vehicle.height, emissive, paintTexture };
 }
 
+/** Swap the hue of saturated, bright pixels (the paint) for `color`, keeping the shading. */
+function recolour(src: ImageData, color: number): HTMLCanvasElement {
+  const tr = (color >> 16) & 255, tg = (color >> 8) & 255, tb = color & 255;
+  const out = document.createElement('canvas');
+  out.width = src.width; out.height = src.height;
+  const ctx = out.getContext('2d')!;
+  const d = ctx.createImageData(src.width, src.height);
+  for (let i = 0; i < src.data.length; i += 4) {
+    const r = src.data[i], g = src.data[i + 1], b = src.data[i + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx > 60 && (mx - mn) / mx > 0.4) {
+      const k = Math.min(1.25, mx / 215);
+      d.data[i] = Math.min(255, tr * k); d.data[i + 1] = Math.min(255, tg * k); d.data[i + 2] = Math.min(255, tb * k);
+    } else { d.data[i] = r; d.data[i + 1] = g; d.data[i + 2] = b; }
+    d.data[i + 3] = 255;
+  }
+  ctx.putImageData(d, 0, 0);
+  return out;
+}
+
+async function decodeGlb(url: string): Promise<CmfCar> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  let mesh: THREE.Mesh | null = null;
+  gltf.scene.updateWorldMatrix(true, true);
+  gltf.scene.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });
+  const m = mesh as THREE.Mesh | null;
+  if (!m) throw new Error('no mesh in ' + url);
+  const geo = m.geometry.clone();
+  geo.applyMatrix4(m.matrixWorld);
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const len = bb.max.z - bb.min.z;
+  geo.translate(-(bb.max.x + bb.min.x) / 2, -bb.min.y, -(bb.max.z + bb.min.z) / 2);
+  geo.scale(1 / len, 1 / len, 1 / len);
+  const sm = m.material as THREE.MeshStandardMaterial;
+  const bmp = sm.map!.image as ImageBitmap | HTMLImageElement;
+  const cv = document.createElement('canvas');
+  cv.width = (bmp as ImageBitmap).width; cv.height = (bmp as ImageBitmap).height;
+  const c2 = cv.getContext('2d', { willReadFrequently: true })!;
+  c2.drawImage(bmp as CanvasImageSource, 0, 0);
+  const src = c2.getImageData(0, 0, cv.width, cv.height);
+  const paints = new Map<number, THREE.Texture>();
+  const paintTexture = (color: number): THREE.Texture => {
+    const hit = paints.get(color);
+    if (hit) return hit;
+    const t = new THREE.CanvasTexture(recolour(src, color));
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    paints.set(color, t);
+    return t;
+  };
+  const size = new THREE.Vector3();
+  geo.computeBoundingBox();
+  geo.boundingBox!.getSize(size);
+  return { body: geo, wheels: [], width: size.x, height: size.y, emissive: null, maps: { normal: sm.normalMap, metalRough: sm.metalnessMap }, paintTexture };
+}
+
 /** Fetch and decode the custom car models; failures just leave the hand-built bodies in place. */
 export async function loadCmfCars(): Promise<void> {
   if (typeof document === 'undefined') return;
@@ -107,5 +170,8 @@ export async function loadCmfCars(): Promise<void> {
       if (!res.ok) return;
       cache.set(shape, await decode(await res.arrayBuffer()));
     } catch { /* keep the procedural body */ }
+  }));
+  await Promise.all((Object.entries(GLB_FILES) as [CarShape, string][]).map(async ([shape, name]) => {
+    try { cache.set(shape, await decodeGlb(`${import.meta.env.BASE_URL}models/${name}.glb`)); } catch { /* keep the procedural body */ }
   }));
 }
