@@ -62,7 +62,7 @@ export function loc(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.Matrix4 
 }
 
 /** Random scenery off the road, rejecting spots near any part of the track. */
-export function scatter(track: Track, rng: () => number, count: number, minOff: number, maxOff: number, scale: (r: () => number) => [number, number, number], opts: { side?: 1 | -1 | 0; clearance?: number; ground?: number } = {}): Placement[] {
+export function scatter(track: Track, rng: () => number, count: number, minOff: number, maxOff: number, scale: (r: () => number) => [number, number, number], opts: { side?: 1 | -1 | 0; clearance?: number; ground?: number; radiusMul?: number } = {}): Placement[] {
   const out: Placement[] = [];
   const base = track.halfWidth + track.shoulder;
   const clear = opts.clearance ?? minOff * 0.8;
@@ -74,6 +74,9 @@ export function scatter(track: Track, rng: () => number, count: number, minOff: 
     const z = track.pz[i] + track.nz(i) * side * off;
     if (track.distanceToRoad(x, z) < base + clear) continue;
     const [sx, sy, sz] = scale(rng);
+    // the whole footprint (not just its centre) has to stay clear of the road: big peaks and mesas used to cover it
+    const rad = Math.max(sx, sz) * (opts.radiusMul ?? 0.5);
+    if ((rad > 40 ? track.distanceToRoadExact(x, z) : track.distanceToRoad(x, z)) < base + clear + rad) continue;
     out.push({ x, z, y: opts.ground ?? 0, rot: rng() * Math.PI * 2, sx, sy, sz });
   }
   return out;

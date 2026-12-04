@@ -22,6 +22,7 @@ import { Menus, type MenuHost, type RaceExtra, type ResultsData, type Screen } f
 import { CarController, type CarFx, type ControlState } from './vehicle/CarController';
 import { buildCar, setCarEnvMap, type CarModel } from './vehicle/CarMeshBuilder';
 import { buildCarEnv } from './vehicle/carEnv';
+import { setRoadWetness } from './world/surface';
 import { loadBiomeScene, type BiomeWorld, type Quality, type WorldOptions } from './world/BiomeLoader';
 
 const DT = 1 / 120;
@@ -193,6 +194,7 @@ export class Game implements MenuHost {
       const old = this.carEnvRT;
       this.carEnvRT = buildCarEnv(this.renderer, { sky: pr.skyColor, horizon: pr.horizonColor, ground: pr.groundColor, accent: pr.fxColor, sun: pr.sunLight.color, night });
       setCarEnvMap(this.carEnvRT.texture);
+      setRoadWetness(this.carEnvRT.texture, this.world.wetness);
       old?.dispose();
       this.playerModel.setUnderglow?.(night);
     }

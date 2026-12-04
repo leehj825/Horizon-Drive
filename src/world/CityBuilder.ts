@@ -3,6 +3,7 @@ import type { BiomePreset, CityStyle } from '../data/biomes';
 import { instanceParts, mulberry32, unitBox, unitCyl, type Part, type Placement } from './PropFactory';
 import { windowTexture } from './textures';
 import type { Track } from './track';
+import { applyAsphalt } from './surface';
 import { addRooftops, addStreetDetail, facadeTint, type Animator } from './CityDetail';
 
 interface Look {
@@ -27,7 +28,7 @@ const AWNING = [0xd8382e, 0x2f8cff, 0xffc928, 0x2fcf7a, 0xff8ad0, 0xf4f4f4];
  * The race city: asphalt grid, block pavements, per-style blocks (neon towers, harbor container yards and
  * cranes, sunny downtown with awnings and trees), side-street dashes and the plaza centrepiece.
  */
-export function buildCity(track: Track, preset: BiomePreset, group: THREE.Group, disposables: { dispose(): void }[]): Animator[] {
+export function buildCity(track: Track, preset: BiomePreset, group: THREE.Group, disposables: { dispose(): void }[], asphaltTex: THREE.Texture): Animator[] {
   const style: CityStyle = preset.cityStyle ?? 'neon';
   const look = LOOKS[style];
   const city = track.city!;
@@ -46,7 +47,7 @@ export function buildCity(track: Track, preset: BiomePreset, group: THREE.Group,
   const M = (x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz));
 
   // ---- asphalt grid (planes, not slivers: edge-on flat-shaded triangles give NaN normals that blank the bloom pass) ----
-  const asphalt = own(new THREE.MeshStandardMaterial({ color: preset.roadColor, roughness: look.rough, metalness: look.metal }));
+  const asphalt = applyAsphalt(own(new THREE.MeshStandardMaterial({ color: preset.roadColor, roughness: look.rough, metalness: look.metal })), asphaltTex);
   const lenX = (gx1 - gx0) * P + 2 * hwSt, lenZ = (gy1 - gy0) * P + 2 * hwSt;
   const unitPlane = new THREE.PlaneGeometry(1, 1);
   unitPlane.rotateX(-Math.PI / 2);

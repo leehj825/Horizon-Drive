@@ -104,3 +104,5 @@ The game adapts to weak devices on its own: it lowers the render resolution, the
 npm ci && npm run build
 cd android && gradle assembleDebug   # app/build/outputs/apk/debug/*.apk
 ```
+
+**Roads & backdrop.** Asphalt now has a world-space texture (cracks, patches), wet biomes get env-map reflections on the road, junctions have stop lines, lane arrows and signal mast arms, and every biome has a distant skyline/ridge, clouds and a sun glow. Mountains, mesas and rocks are placed by their full footprint so they no longer cover the road (`sim/scenery-check.ts`).
