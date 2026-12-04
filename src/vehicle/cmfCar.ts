@@ -5,7 +5,7 @@ import type { CarShape } from './CarMeshBuilder';
 /** Which .cmf file (public/models) replaces the hand-built body of each shape. The hatch has no custom model. */
 const FILES: Partial<Record<CarShape, string>> = { coupe: 'sports_car', muscle: 'musclecar', hyper: 'supercar' };
 /** One-piece .glb supercars (wheels are split into their own meshes). */
-const GLB_FILES: Partial<Record<CarShape, string>> = { super1: 'supercar1', super2: 'supercar2', super3: 'supercar3', super4: 'supercar4', super5: 'supercar5', super6: 'supercar6' };
+const GLB_FILES: Partial<Record<CarShape, string>> = { super1: 'supercar1', super2: 'supercar2', super3: 'supercar3', super4: 'supercar4', super5: 'supercar5', super6: 'supercar6', car1: 'car1', car2: 'car2', car3: 'car3', car4: 'car4', car5: 'car5', car6: 'car6', car7: 'car7', car8: 'car8', car9: 'car9', car10: 'car10', car11: 'car11' };
 
 export interface CmfWheel { geo: THREE.BufferGeometry; cx: number; cy: number; cz: number; radius: number }
 

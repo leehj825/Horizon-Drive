@@ -24,7 +24,7 @@ export interface CarModel {
   dispose(): void;
 }
 
-export type CarShape = 'coupe' | 'hatch' | 'muscle' | 'hyper' | 'super1' | 'super2' | 'super3' | 'super4' | 'super5' | 'super6';
+export type CarShape = 'coupe' | 'hatch' | 'muscle' | 'hyper' | 'super1' | 'super2' | 'super3' | 'super4' | 'super5' | 'super6' | 'car1' | 'car2' | 'car3' | 'car4' | 'car5' | 'car6' | 'car7' | 'car8' | 'car9' | 'car10' | 'car11';
 
 export interface CarStyle {
   color: number;
@@ -53,10 +53,21 @@ const SHAPES: Record<CarShape, ShapeDims> = {
   super4: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
   super5: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
   super6: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
+  car1: { len: 4.5, width: 1.75, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car2: { len: 4.5, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car3: { len: 3.95, width: 1.85, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car4: { len: 4.2, width: 1.85, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car5: { len: 4.3, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car6: { len: 4.4, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car7: { len: 4.8, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car8: { len: 4.8, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car9: { len: 5.0, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car10: { len: 4.8, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
+  car11: { len: 4.8, width: 1.8, bodyH: 0.42, bodyY: 0.52, hoodLen: 1.3, hoodY: 0.78, scoop: false, cabinW: 1.5, cabinH: 0.5, cabinLen: 1.9, cabinZ: -0.25, cabinY: 0.98, wing: 1.7, wingY: 0.92, wheelR: 0.4, wheelZ: 1.4, wheelX: 0.98 },
 };
 
 /** How far the rear window leans back (bigger = fastback). */
-const RAKE: Record<CarShape, number> = { coupe: 0.3, hatch: 0.1, muscle: 0.45, hyper: 0.5, super1: 0.5, super2: 0.5, super3: 0.5, super4: 0.5, super5: 0.5, super6: 0.5 };
+const RAKE: Record<CarShape, number> = { coupe: 0.3, hatch: 0.1, muscle: 0.45, hyper: 0.5, super1: 0.5, super2: 0.5, super3: 0.5, super4: 0.5, super5: 0.5, super6: 0.5, car1: 0.2, car2: 0.3, car3: 0.45, car4: 0.35, car5: 0.2, car6: 0.3, car7: 0.4, car8: 0.3, car9: 0.2, car10: 0.3, car11: 0.3 };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // shared helpers
