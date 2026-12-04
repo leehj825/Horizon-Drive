@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { EquipmentId, Loadout } from '../data/equipment';
+import { getCmfCar } from './cmfCar';
 
 export interface CarModel {
   root: THREE.Group;
@@ -298,6 +299,8 @@ export function buildCar(style: CarStyle): CarModel {
   const D = SHAPES[shapeId];
   const K = kinOf(D, RAKE[shapeId]);
   const { hl } = K;
+  const cmf = style.shape ? getCmfCar(style.shape) : undefined;
+  const scale = D.len; // the custom models are 1 m long
 
   const smooth = { flatShading: false } as const;
   const paint = ghostify(withEnv(mat(style.color, { ...smooth, roughness: 0.28, metalness: 0.45 }), 1.0));
@@ -318,6 +321,16 @@ export function buildCar(style: CarStyle): CarModel {
     return mesh;
   };
 
+  if (cmf) {
+    paint.map = cmf.paintTexture(style.color);
+    paint.color.setHex(0xffffff);
+    paint.roughness = 0.4; paint.metalness = 0.25;
+    if (cmf.emissive) { paint.emissiveMap = cmf.emissive; paint.emissive.setHex(0xffffff); paint.emissiveIntensity = 1; }
+    paint.needsUpdate = true;
+    const vis = new THREE.Mesh(cmf.body, paint);
+    vis.scale.setScalar(scale); vis.castShadow = !ghost;
+    body.add(vis);
+  } else {
   // painted shell (lower body + roof) and glass
   const hullParts = hullGeos(D, K).map((g) => g);
   addMesh(mergeGeometries(hullParts.map((g) => { const t = g.clone(); t.deleteAttribute('uv'); return t; }), false), paint);
@@ -353,6 +366,8 @@ export function buildCar(style: CarStyle): CarModel {
   addMesh(tailP.merge(), tailMat, false);
   addMesh(headP.merge(), headMat, false);
 
+  }
+
   // soft glow behind the lights, and neon underglow (both additive)
   const glowMats: THREE.MeshBasicMaterial[] = [];
   const decalGeos: THREE.BufferGeometry[] = [];
@@ -372,23 +387,24 @@ export function buildCar(style: CarStyle): CarModel {
     const tailGlow = glowMat(0xff2030, 0.6);
     for (const sx of [-1, 1]) {
       const t = new THREE.Mesh(planeGeo, tailGlow);
-      t.scale.set(0.95, 0.6, 1); t.position.set(sx * (D.width / 2 - 0.35), K.deckY - 0.1, -hl - 0.06); t.rotation.y = Math.PI;
+      t.scale.set(0.95, 0.6, 1); t.position.set(sx * (cmf ? cmf.width * scale * 0.3 : D.width / 2 - 0.35), cmf ? cmf.height * scale * 0.55 : K.deckY - 0.1, -hl - 0.06); t.rotation.y = Math.PI;
       t.onBeforeRender = () => { tailGlow.opacity = THREE.MathUtils.clamp((tailMat.emissiveIntensity - 0.4) / 3.2, 0.12, 1) * 0.85; };
       const h = new THREE.Mesh(planeGeo, glowMat(0xfff0c0, 0.5));
-      h.scale.set(0.8, 0.5, 1); h.position.set(sx * 0.62, K.noseTop - 0.04, hl + 0.06);
-      body.add(t, h);
+      h.scale.set(0.8, 0.5, 1); h.position.set(sx * (cmf ? cmf.width * scale * 0.28 : 0.62), cmf ? cmf.height * scale * 0.5 : K.noseTop - 0.04, hl + 0.06);
+      body.add(t);
+      if (!cmf) body.add(h);
     }
     underMat = glowMat(style.accent, 0.7);
     underglow = new THREE.Mesh(planeGeo, underMat);
     underglow.rotation.x = -Math.PI / 2;
-    underglow.scale.set(D.width + 1.2, D.len + 1.0, 1);
+    underglow.scale.set((cmf ? cmf.width * scale : D.width) + 1.2, D.len + 1.0, 1);
     underglow.position.y = 0.05;
     underglow.visible = false;
     root.add(underglow);
 
     // race number roundels on the doors
     const num = style.number ?? 1 + ((style.color >> 4) % 98);
-    const nt = numberTex(num);
+    const nt = cmf ? null : numberTex(num);
     if (nt) {
       const nm = track(new THREE.MeshStandardMaterial({ map: nt, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
       const ng = new THREE.PlaneGeometry(0.34, 0.34);
@@ -414,7 +430,21 @@ export function buildCar(style: CarStyle): CarModel {
   }
 
   // wheels: rounded tyre + rim (barrel, face, spokes, lip, hub) merged into one mesh
-  const wheelR = D.wheelR;
+  let wheelR = cmf ? cmf.wheels.reduce((a, w) => a + w.radius, 0) / cmf.wheels.length * scale : D.wheelR;
+  const frontPivots: THREE.Object3D[] = [];
+  const wheelMeshes: THREE.Object3D[] = [];
+  if (cmf) {
+    for (const w of cmf.wheels) {
+      const wheel = new THREE.Mesh(w.geo, paint);
+      wheel.scale.setScalar(scale); wheel.castShadow = !ghost;
+      const pivot = new THREE.Group();
+      pivot.position.set(w.cx * scale, w.cy * scale, w.cz * scale);
+      pivot.add(wheel);
+      body.add(pivot);
+      if (w.cz > 0) frontPivots.push(pivot);
+      wheelMeshes.push(wheel);
+    }
+  } else {
   const lathe: THREE.Vector2[] = [
     [0.62, -0.15], [0.9, -0.15], [0.97, -0.12], [1, -0.07], [1, 0.07], [0.97, 0.12], [0.9, 0.15], [0.62, 0.15],
   ].map(([r, a]) => new THREE.Vector2(r * wheelR, a));
@@ -437,8 +467,6 @@ export function buildCar(style: CarStyle): CarModel {
   rp.cyl(wheelR * 0.14, 0.3, 0, 0, 0, 0xeef1f5, 8);
   const rimGeo = rp.merge()!;
   geos.push(tireGeo, rimGeo);
-  const frontPivots: THREE.Object3D[] = [];
-  const wheelMeshes: THREE.Object3D[] = [];
   for (const [x, z, front] of [[-D.wheelX, D.wheelZ, true], [D.wheelX, D.wheelZ, true], [-D.wheelX, -D.wheelZ, false], [D.wheelX, -D.wheelZ, false]] as const) {
     const wheel = new THREE.Group();
     const tire = new THREE.Mesh(tireGeo, tireMat);
@@ -455,6 +483,8 @@ export function buildCar(style: CarStyle): CarModel {
       body.add(wheel);
     }
     wheelMeshes.push(wheel);
+  }
+
   }
 
   const suspensionSlot = new THREE.Group(); suspensionSlot.name = 'suspensionSlot';
@@ -528,13 +558,13 @@ export function buildCar(style: CarStyle): CarModel {
     },
   };
 
-  const baseColor = new THREE.Color(style.color);
+  const baseColor = cmf ? new THREE.Color(0xffffff) : new THREE.Color(style.color);
   const soot = new THREE.Color(0x1b1612);
   let lastDamage = -1;
   const model: CarModel = {
     root, body, frontPivots, wheelMeshes, wheelRadius: wheelR, tailMat, suspensionSlot, boosterSlot, utilitySlot,
     setPaint(color: number, accentColor: number) {
-      baseColor.setHex(color);
+      if (cmf) paint.map = cmf.paintTexture(color); else baseColor.setHex(color);
       paint.color.copy(baseColor);
       lastDamage = -1;
       accent.color.setHex(accentColor); accent.emissive.setHex(accentColor);
