@@ -4,8 +4,8 @@ import type { CarShape } from './CarMeshBuilder';
 
 /** Which .cmf file (public/models) replaces the hand-built body of each shape. The hatch has no custom model. */
 const FILES: Partial<Record<CarShape, string>> = { coupe: 'sports_car', muscle: 'musclecar', hyper: 'supercar' };
-/** One-piece .glb supercars (no separate wheels, so the wheels do not spin or steer). */
-const GLB_FILES: Partial<Record<CarShape, string>> = { super1: 'supercar1', super2: 'supercar2', super3: 'supercar3', super4: 'supercar4', super5: 'supercar5' };
+/** One-piece .glb supercars (wheels are split into their own meshes). */
+const GLB_FILES: Partial<Record<CarShape, string>> = { super1: 'supercar1', super2: 'supercar2', super3: 'supercar3', super4: 'supercar4', super5: 'supercar5', super6: 'supercar6' };
 
 export interface CmfWheel { geo: THREE.BufferGeometry; cx: number; cy: number; cz: number; radius: number }
 
@@ -127,24 +127,35 @@ function recolour(src: ImageData, color: number): HTMLCanvasElement {
 
 async function decodeGlb(url: string): Promise<CmfCar> {
   const gltf = await new GLTFLoader().loadAsync(url);
-  let mesh: THREE.Mesh | null = null;
   gltf.scene.updateWorldMatrix(true, true);
-  gltf.scene.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });
-  const m = mesh as THREE.Mesh | null;
-  if (!m) throw new Error('no mesh in ' + url);
-  const geo = m.geometry.clone();
-  geo.applyMatrix4(m.matrixWorld);
-  geo.computeBoundingBox();
-  const bb = geo.boundingBox!;
-  const len = bb.max.z - bb.min.z;
-  geo.translate(-(bb.max.x + bb.min.x) / 2, -bb.min.y, -(bb.max.z + bb.min.z) / 2);
-  geo.scale(1 / len, 1 / len, 1 / len);
-  const sm = m.material as THREE.MeshStandardMaterial;
-  const bmp = sm.map!.image as ImageBitmap | HTMLImageElement;
+  const found: THREE.Mesh[] = [];
+  gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) found.push(o as THREE.Mesh); });
+  const bodyMesh = found.find((m) => m.name.startsWith('body')) ?? found[0];
+  if (!bodyMesh) throw new Error('no mesh in ' + url);
+  const wheelMeshes = found.filter((m) => m !== bodyMesh && m.name.startsWith('wheel'));
+  const world = (m: THREE.Mesh) => { const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); return g; };
+  const bodyGeo = world(bodyMesh);
+  const wGeos = wheelMeshes.map(world);
+  const box = new THREE.Box3();
+  for (const g of [bodyGeo, ...wGeos]) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+  const len = box.max.z - box.min.z;
+  const ox = (box.max.x + box.min.x) / 2, oy = box.min.y, oz = (box.max.z + box.min.z) / 2;
+  const norm = (g: THREE.BufferGeometry) => { g.translate(-ox, -oy, -oz); g.scale(1 / len, 1 / len, 1 / len); };
+  norm(bodyGeo);
+  const wheels: CmfWheel[] = wheelMeshes.map((m, i) => {
+    const c = (m.userData.center as number[]) ?? [0, 0, 0];
+    const v = new THREE.Vector3(c[0], c[1], c[2]).applyMatrix4(m.matrixWorld).sub(new THREE.Vector3(ox, oy, oz)).multiplyScalar(1 / len);
+    const g = wGeos[i];
+    norm(g);
+    g.translate(-v.x, -v.y, -v.z);
+    return { geo: g, cx: v.x, cy: v.y, cz: v.z, radius: ((m.userData.radius as number) ?? 0.08) / len };
+  });
+  const sm = bodyMesh.material as THREE.MeshStandardMaterial;
+  const bmp = sm.map!.image as CanvasImageSource & { width: number; height: number };
   const cv = document.createElement('canvas');
-  cv.width = (bmp as ImageBitmap).width; cv.height = (bmp as ImageBitmap).height;
+  cv.width = bmp.width; cv.height = bmp.height;
   const c2 = cv.getContext('2d', { willReadFrequently: true })!;
-  c2.drawImage(bmp as CanvasImageSource, 0, 0);
+  c2.drawImage(bmp, 0, 0);
   const src = c2.getImageData(0, 0, cv.width, cv.height);
   const paints = new Map<number, THREE.Texture>();
   const paintTexture = (color: number): THREE.Texture => {
@@ -155,10 +166,10 @@ async function decodeGlb(url: string): Promise<CmfCar> {
     paints.set(color, t);
     return t;
   };
+  bodyGeo.computeBoundingBox();
   const size = new THREE.Vector3();
-  geo.computeBoundingBox();
-  geo.boundingBox!.getSize(size);
-  return { body: geo, wheels: [], width: size.x, height: size.y, emissive: null, maps: { normal: sm.normalMap, metalRough: sm.metalnessMap }, paintTexture };
+  bodyGeo.boundingBox!.getSize(size);
+  return { body: bodyGeo, wheels, width: size.x, height: size.y, emissive: null, maps: { normal: sm.normalMap, metalRough: sm.metalnessMap }, paintTexture };
 }
 
 /** Fetch and decode the custom car models; failures just leave the hand-built bodies in place. */

@@ -233,7 +233,8 @@ export const TRANSLATIONS = {
       super2: { name: 'Vortex', desc: 'Quick off the line with extra grip.' },
       super3: { name: 'Specter', desc: 'Very high top speed, a bit loose in corners.' },
       super4: { name: 'Falcon', desc: 'Balanced all-rounder with a tough shell.' },
-      super5: { name: 'Titan GT', desc: 'The flagship: fast, grippy and nitro-rich.' },
+      super5: { name: 'Raptor', desc: 'Savage launch and sharp turn-in; light on armour.' },
+      super6: { name: 'Titan GT', desc: 'The flagship: fast, grippy and nitro-rich.' },
     },
     upgrades: {
       engine: { name: 'Engine', desc: 'Raises top speed.' },
@@ -526,7 +527,8 @@ export const TRANSLATIONS = {
       super2: { name: '보텍스', desc: '출발 가속이 빠르고 접지력이 좋습니다.' },
       super3: { name: '스펙터', desc: '매우 높은 최고 속도. 코너에서는 조금 미끄럽습니다.' },
       super4: { name: '팔콘', desc: '균형 잡힌 만능형, 튼튼한 차체.' },
-      super5: { name: '타이탄 GT', desc: '최상위 모델: 빠르고 접지력이 좋고 니트로가 풍부합니다.' },
+      super5: { name: '랩터', desc: '폭발적인 출발과 날카로운 코너링. 차체 방어력은 낮습니다.' },
+      super6: { name: '타이탄 GT', desc: '최상위 모델: 빠르고 접지력이 좋고 니트로가 풍부합니다.' },
     },
     upgrades: {
       engine: { name: '엔진', desc: '최고 속도 증가.' },

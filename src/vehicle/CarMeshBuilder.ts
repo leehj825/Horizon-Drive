@@ -24,7 +24,7 @@ export interface CarModel {
   dispose(): void;
 }
 
-export type CarShape = 'coupe' | 'hatch' | 'muscle' | 'hyper' | 'super1' | 'super2' | 'super3' | 'super4' | 'super5';
+export type CarShape = 'coupe' | 'hatch' | 'muscle' | 'hyper' | 'super1' | 'super2' | 'super3' | 'super4' | 'super5' | 'super6';
 
 export interface CarStyle {
   color: number;
@@ -52,10 +52,11 @@ const SHAPES: Record<CarShape, ShapeDims> = {
   super3: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
   super4: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
   super5: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
+  super6: { len: 4.5, width: 2.0, bodyH: 0.34, bodyY: 0.44, hoodLen: 1.7, hoodY: 0.66, scoop: false, cabinW: 1.3, cabinH: 0.4, cabinLen: 1.7, cabinZ: -0.2, cabinY: 0.82, wing: 2.0, wingY: 1.0, wheelR: 0.42, wheelZ: 1.5, wheelX: 1.02 },
 };
 
 /** How far the rear window leans back (bigger = fastback). */
-const RAKE: Record<CarShape, number> = { coupe: 0.3, hatch: 0.1, muscle: 0.45, hyper: 0.5, super1: 0.5, super2: 0.5, super3: 0.5, super4: 0.5, super5: 0.5 };
+const RAKE: Record<CarShape, number> = { coupe: 0.3, hatch: 0.1, muscle: 0.45, hyper: 0.5, super1: 0.5, super2: 0.5, super3: 0.5, super4: 0.5, super5: 0.5, super6: 0.5 };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // shared helpers
