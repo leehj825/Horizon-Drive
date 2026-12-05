@@ -8,6 +8,7 @@ import { Synth } from './audio/Synth';
 import { CameraRig } from './camera/CameraRig';
 import { BIOME_PRESETS, type BiomeId } from './data/biomes';
 import { CARS, PAINTS, type CarId } from './data/cars';
+import { updateMissions } from './data/missions';
 import { checkAchievements } from './data/achievements';
 import { champById, champProgress, claimDaily, recordChampRound, type DailyChallenge } from './data/challenges';
 import { applyPayout, awardMedal, carSetup, perkFor, TRAFFIC, computePayout, DIFFICULTY, isBiomeUnlocked, pinkSlipPrize, recordStats, todaysChallenge, type RaceMode } from './data/progression';
@@ -576,6 +577,7 @@ export class Game implements MenuHost {
     const payout = computePayout(d, stats);
     applyPayout(d, stats, payout);
     recordStats(d, stats, payout.credits);
+    updateMissions(d, { ...stats, failed: r.failed });
     const newBest = this.special ? false : mode === 'drift_trial' ? this.player.driftScore > (prevBest ?? 0) : (mode === 'time_attack' || (rank === 1 && !r.failed)) && (prevBest === undefined || time < prevBest);
     if (r.bestLapGhost && !this.special) {
       const old = d.ghosts[biome];

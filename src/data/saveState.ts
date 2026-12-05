@@ -1,3 +1,4 @@
+import type { MissionsSave } from './missions';
 import { BIOME_ORDER, type BiomeId } from './biomes';
 import type { CarId } from './cars';
 import type { EquipmentId, Loadout } from './equipment';
@@ -77,6 +78,8 @@ export interface SaveData {
   lastDailyDate: string;
   stats: Stats;
   achievements: string[];
+  /** Today's daily missions (regenerated when the date changes). */
+  missions?: MissionsSave;
   /** Persistent car damage 0..1 (repair in the garage). */
   damage: number;
   /** Location focus perks (unlocked at Lv.3). */

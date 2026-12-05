@@ -2,6 +2,7 @@ import { BIOME_ORDER, BIOME_PRESETS, type BiomeId } from '../data/biomes';
 import { EQUIPMENT_LIST, SLOTS, type EquipmentId, type SlotId } from '../data/equipment';
 import { CAR_IDS, CARS, PAINTS, type CarId } from '../data/cars';
 import { DRIFT_MEDALS, pinkSlipPrize } from '../data/progression';
+import { claimMission, ensureMissions, type MissionKind } from '../data/missions';
 import { buyCar, buyEquipment, buyUpgrade, carSetup, selectCar, isBiomeUnlocked, modeAvailable, toggleEquip, upgradeLocation, type Payout, type RaceMode } from '../data/progression';
 import type { SaveState } from '../data/saveState';
 import { MAX_LOCATION_LEVEL, MAX_UPGRADE, UPGRADE_IDS, locationCost, payoutMultiplier, upgradeCost, type UpgradeId } from '../data/upgrades';
@@ -149,6 +150,7 @@ export class Menus {
       case 'startChamp': this.host.startChampionship(arg); return;
       case 'resetChamp': if (confirm(this.t('ui.resetConfirm'))) { delete d.champs[arg]; save.save(); } return;
       case 'startDaily': this.host.startDaily(); return;
+      case 'claimMission': { const got = claimMission(d, Number(arg)); if (got) { sfx.buy(); save.save(); this.render(); } return; }
       case 'testMode': {
         d.settings.testMode = !d.settings.testMode;
         if (d.settings.testMode) { d.carsOwned = [...CAR_IDS]; d.credits = Math.max(d.credits, 500000); d.damage = 0; }
@@ -203,6 +205,17 @@ export class Menus {
     return h + '</span>';
   }
 
+  private missionsCard(): string {
+    const d = this.host.save.data;
+    const ms = ensureMissions(d);
+    const rows = ms.items.map((m, i) => {
+      const done = m.progress >= m.target;
+      const btn = m.claimed ? `<span class="chip">✓</span>` : `<button class="btn sm ${done ? 'primary' : ''}" data-act="claimMission" data-arg="${i}" ${done ? '' : 'disabled'}>+${m.reward}</button>`;
+      return `<div class="mission ${m.claimed ? 'done' : ''}"><span>${this.t('missions.' + m.kind as `missions.${MissionKind}`, { n: m.target })}</span><div class="bar"><i style="width:${Math.round(100 * m.progress / m.target)}%"></i></div><small>${Math.round(m.progress)}/${m.target}</small>${btn}</div>`;
+    }).join('');
+    return `<div class="missions"><h4>${this.t('ui.missions')}</h4>${rows}</div>`;
+  }
+
   // ---- main ----
   private main(): string {
     const d = this.host.save.data;
@@ -217,6 +230,7 @@ export class Menus {
         <button class="btn" data-act="nav" data-arg="locations">${this.t('ui.locations')}</button>
         <div class="row duo"><button class="btn sm" data-act="nav" data-arg="achievements">🏆 ${this.t('ui.achievements')}</button><button class="btn sm" data-act="nav" data-arg="settings">⚙ ${this.t('ui.settings')}</button></div>
       </div>
+      ${this.missionsCard()}
       <div class="now"><b>${this.t('biomes.' + p.id + '.name')}</b> · ${this.t('ui.locationLevel')} ${lv} · ${this.t('ui.payoutBonus')} ×${payoutMultiplier(lv).toFixed(2)}</div>
       <div class="row settings">
         <span>${this.t('ui.language')}</span>
