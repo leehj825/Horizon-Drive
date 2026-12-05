@@ -80,8 +80,10 @@ export interface SaveData {
   achievements: string[];
   /** Today's daily missions (regenerated when the date changes). */
   missions?: MissionsSave;
-  /** Persistent car damage 0..1 (repair in the garage). */
+  /** Persistent damage 0..1 of the selected car (repair in the garage). */
   damage: number;
+  /** Damage of the cars that are parked in the garage. */
+  damages?: Partial<Record<CarId, number>>;
   /** Location focus perks (unlocked at Lv.3). */
   perks: Partial<Record<BiomeId, Perk>>;
   /** Passive track income is collected from this time (ms since epoch). */

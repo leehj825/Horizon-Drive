@@ -215,14 +215,22 @@ export function buyCar(save: SaveData, id: CarId): BuyResult {
   if (save.credits < cost) return 'poor';
   save.credits -= cost;
   save.carsOwned.push(id);
-  save.car = id;
+  switchCar(save, id);
   return 'ok';
 }
 
 export function selectCar(save: SaveData, id: CarId): boolean {
   if (!save.carsOwned.includes(id)) return false;
-  save.car = id;
+  switchCar(save, id);
   return true;
+}
+
+/** Damage belongs to the car: park the current car's damage and bring the new one's back. */
+export function switchCar(save: SaveData, id: CarId): void {
+  if (save.car === id) return;
+  save.damages = { ...save.damages, [save.car]: save.damage };
+  save.car = id;
+  save.damage = save.damages[id] ?? 0;
 }
 
 /** Apply the garage tuning sliders: gearing (top speed vs acceleration) and downforce (grip vs top speed). */

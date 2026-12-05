@@ -153,7 +153,7 @@ export class Menus {
       case 'claimMission': { const got = claimMission(d, Number(arg)); if (got) { sfx.buy(); save.save(); this.render(); } return; }
       case 'testMode': {
         d.settings.testMode = !d.settings.testMode;
-        if (d.settings.testMode) { d.carsOwned = [...CAR_IDS]; d.credits = Math.max(d.credits, 500000); d.damage = 0; }
+        if (d.settings.testMode) { d.carsOwned = [...CAR_IDS]; d.credits = Math.max(d.credits, 500000); d.damage = 0; d.damages = {}; }
         sfx.click(); save.save(); this.host.refreshCar(); this.render(); return;
       }
       case 'setDiff': d.settings.difficulty = arg as Difficulty; sfx.click(); save.save(); return;
