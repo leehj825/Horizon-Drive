@@ -149,6 +149,11 @@ export class Menus {
       case 'startChamp': this.host.startChampionship(arg); return;
       case 'resetChamp': if (confirm(this.t('ui.resetConfirm'))) { delete d.champs[arg]; save.save(); } return;
       case 'startDaily': this.host.startDaily(); return;
+      case 'testMode': {
+        d.settings.testMode = !d.settings.testMode;
+        if (d.settings.testMode) { d.carsOwned = [...CAR_IDS]; d.credits = Math.max(d.credits, 500000); d.damage = 0; }
+        sfx.click(); save.save(); this.host.refreshCar(); this.render(); return;
+      }
       case 'setDiff': d.settings.difficulty = arg as Difficulty; sfx.click(); save.save(); return;
       case 'setTraffic': d.settings.traffic = arg as TrafficSetting; sfx.click(); save.save(); return;
       case 'setQuality': d.settings.quality = arg as QualitySetting; sfx.click(); save.save(); this.host.applySettings(); return;
@@ -323,6 +328,7 @@ export class Menus {
       <h3>${this.t('ui.difficulty')}</h3>${seg('setDiff', st.difficulty, [['easy', this.t('ui.easy')], ['normal', this.t('ui.normal')], ['hard', this.t('ui.hard')]])}<p class="hint">${this.t('ui.diffHint')}</p>
       <h3>${this.t('ui.traffic')}</h3>${seg('setTraffic', st.traffic, [['off', this.t('ui.trafficOff')], ['low', this.t('ui.trafficLow')], ['normal', this.t('ui.trafficNormal')], ['high', this.t('ui.trafficHigh')]])}<p class="hint">${this.t('ui.trafficHint')}</p>
       <h3>${this.t('ui.graphics')}</h3>${seg('setQuality', st.quality, [['auto', this.t('ui.auto')], ['high', this.t('ui.high')], ['low', this.t('ui.low')]])}
+      <h3>${this.t('ui.testMode')}</h3><div class="seg"><button class="btn sm ${st.testMode ? 'sel' : ''}" data-act="testMode">${st.testMode ? 'ON' : 'OFF'}</button></div><p class="hint">${this.t('ui.testModeHint')}</p>
       <h3>${this.t('ui.settings')}</h3>
       ${range('steer', this.t('ui.steerSens'), 0.5, 1.6, 0.05)}${range('fov', this.t('ui.fovSet'), -10, 14, 1)}${range('shake', this.t('ui.camShake'), 0, 1.5, 0.1)}${range('volume', this.t('ui.volume'), 0, 1, 0.05)}${range('touchScale', this.t('ui.touchSize'), 0.7, 1.4, 0.05)}
     </div>`;
@@ -377,7 +383,7 @@ export class Menus {
         ? `<button class="btn sm ${on ? 'sel' : ''}" data-act="selCar" data-arg="${id}">${on ? this.t('ui.selected') : this.t('ui.select')}</button>`
         : `<button class="btn sm primary" data-act="buyCar" data-arg="${id}" ${d.credits < c.cost ? 'disabled' : ''}>${c.cost.toLocaleString()} ${this.t('ui.credits')}</button>`;
       return `<div class="card car ${on ? 'sel' : ''}"><b>${this.t('cars.' + id + '.name')}</b><small>${this.t('cars.' + id + '.desc')}</small>
-        <span class="lv">TOP ${pct(m.maxSpeed)} · ACC ${pct(m.accel)} · GRIP ${pct(m.grip)}</span>${btn}</div>`;
+        <span class="lv">TOP ${pct(m.maxSpeed)} · ACC ${pct(m.accel)} · GRIP ${pct(m.grip)}</span>${c.trait ? `<small class="trait">★ ${this.t('ui.trait_' + c.trait)}</small>` : ''}${btn}</div>`;
     }).join('');
     const swatches = PAINTS.map((p, i) => `<button class="swatch ${d.paint === i ? 'on' : ''}" data-act="paint" data-arg="${i}" style="background:#${p[0].toString(16).padStart(6, '0')};box-shadow:inset 0 -6px 0 #${p[1].toString(16).padStart(6, '0')}" aria-label="paint ${i + 1}"></button>`).join('');
     return `<div class="panel wide garage">${this.header(this.t('ui.garage'))}

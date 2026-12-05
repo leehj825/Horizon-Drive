@@ -106,3 +106,7 @@ cd android && gradle assembleDebug   # app/build/outputs/apk/debug/*.apk
 ```
 
 **Roads & backdrop.** Asphalt now has a world-space texture (cracks, patches), wet biomes get env-map reflections on the road, junctions have stop lines, lane arrows and signal mast arms, and every biome has a distant skyline/ridge, clouds and a sun glow. Mountains, mesas and rocks are placed by their full footprint so they no longer cover the road (`sim/scenery-check.ts`).
+
+**Handling & knacks.** Drifting is more physical: a sliding tyre scrubs speed, a real slide self-corrects unless held with throttle, handbrake or counter-steer. Near misses chain (×2, ×3…) for bigger nitro rewards, nitro/boost adds an edge-streak speed effect, and most cars have a knack (Drifter, Slipstreamer, Daredevil) shown in the garage.
+
+**Soundtrack.** Each location now has its own groove (driving four-on-the-floor, breakbeat, house, half-time), its own bass, harmony and lead timbre (pulse, pluck, bell) and a seeded 8-bar A/B melody, with kick-ducked sidechain pumping. Baked wheel toe in the car models is straightened at load, so front wheels start pointing straight ahead.

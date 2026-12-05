@@ -10,6 +10,6 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(+wait);
   if (script) { const r = await page.evaluate(script); if (r !== undefined) console.log('eval:', JSON.stringify(r)); await page.waitForTimeout(600); }
   await page.screenshot({ path: out });
-  console.log(logs.slice(0, 12).join('\n') || 'no console errors');
+  console.log(logs.slice(0, 200).join('\n') || 'no console errors');
   await browser.close();
 })();

@@ -22,6 +22,8 @@ export interface HudData {
   chainActive: boolean;
   tier: number;
   draft: number;
+  /** 0..1 speed-effect strength (nitro / boost). */
+  fx?: number;
   /** Mode-specific bar (bomb, cargo, damage...): label, 0..1 fill, kind */
   extra?: { label: string; frac: number; kind: string } | null;
   extra2?: string | null;
@@ -38,6 +40,7 @@ export function fmtTime(t: number): string {
 /** DOM heads-up display: speedo, nitro, lap/position, minimap, toasts and big centre messages. */
 export class Hud {
   readonly root: HTMLElement;
+  private fxLevel = 0;
   private el: Record<string, HTMLElement> = {};
   private mini: HTMLCanvasElement;
   private mctx: CanvasRenderingContext2D;
@@ -69,6 +72,7 @@ export class Hud {
         <div class="coins">● <b id="h-coins">0</b></div>
       </div>
       <div class="hud-drift" id="h-drift"></div>
+      <div class="hud-speedfx" id="h-fx"></div>
       <div class="hud-draft" id="h-draft"></div>
       <div class="hud-extra" id="h-extra"><span id="h-extra-l"></span><div><i id="h-extra-f"></i></div></div>
       <div class="hud-extra2" id="h-extra2"></div>
@@ -76,7 +80,7 @@ export class Hud {
       <div class="hud-toasts" id="h-toasts"></div>
       <div class="hud-off" id="h-off"></div>`;
     parent.appendChild(this.root);
-    for (const id of ['h-dmgwrap', 'h-dmg', 'h-draft', 'h-extra', 'h-extra-l', 'h-extra-f', 'h-extra2', 'h-lap', 'h-pos', 'h-time', 'h-best', 'h-speed', 'h-nitro', 'h-coins', 'h-drift', 'h-center', 'h-toasts', 'h-off']) this.el[id] = this.root.querySelector('#' + id)!;
+    for (const id of ['h-dmgwrap', 'h-dmg', 'h-draft', 'h-fx', 'h-extra', 'h-extra-l', 'h-extra-f', 'h-extra2', 'h-lap', 'h-pos', 'h-time', 'h-best', 'h-speed', 'h-nitro', 'h-coins', 'h-drift', 'h-center', 'h-toasts', 'h-off']) this.el[id] = this.root.querySelector('#' + id)!;
     this.mini = this.root.querySelector('#h-mini')!;
     this.mctx = this.mini.getContext('2d')!;
     this.root.querySelector('#h-pause')!.addEventListener('click', onPause);
@@ -128,6 +132,8 @@ export class Hud {
       dr.textContent = `CHAIN ×${d.mult.toFixed(1)}`;
       dr.className = 'hud-drift on chain';
     } else dr.className = 'hud-drift';
+    this.fxLevel += ((d.fx ?? 0) - this.fxLevel) * 0.15;
+    this.el['h-fx'].style.opacity = this.fxLevel.toFixed(3);
     const dft = this.el['h-draft'];
     dft.textContent = this.i18n.t('ui.slipstream');
     dft.style.opacity = String(Math.min(1, d.draft * 1.4));

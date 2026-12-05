@@ -46,7 +46,7 @@ export interface RaceEvents {
   /** The player hit a civilian car or a rival hard enough to crash. */
   onCrash?: (strength: number) => void;
   onWreck?: (car: CarController) => void;
-  onNearMiss?: () => void;
+  onNearMiss?: (streak: number) => void;
   onSmash?: (kind: number, x: number, z: number, byPlayer: boolean) => void;
   onEliminated?: (racer: Racer) => void;
   /** The run failed (bomb exploded, cargo destroyed). */
@@ -76,6 +76,8 @@ export class RaceManager {
   private rubber = true;
   /** Close passes at speed by the player. */
   nearMisses = 0;
+  private nearStreak = 0;
+  private nearAt = -1e9;
   readonly replay = new ReplayRecorder();
   /** Every car on the road: racers plus civilians. */
   everyone: CarController[] = [];
@@ -144,8 +146,11 @@ export class RaceManager {
       traffic.events.onWreck = (t) => this.events.onWreck?.(t.car);
       traffic.events.onNearMiss = () => {
         this.nearMisses++;
-        this.player.car.nitro = Math.min(1, this.player.car.nitro + 0.06);
-        this.events.onNearMiss?.();
+        const now = performance.now();
+        this.nearStreak = now - this.nearAt < 4000 ? this.nearStreak + 1 : 1;
+        this.nearAt = now;
+        this.player.car.nitro = Math.min(1, this.player.car.nitro + 0.06 * (1 + 0.5 * Math.min(3, this.nearStreak - 1)) * this.player.car.nearMissMul);
+        this.events.onNearMiss?.(this.nearStreak);
       };
     }
 
@@ -326,6 +331,7 @@ export class RaceManager {
           best = Math.max(best, 1 - (f - 4) / 28);
         }
       }
+      best = Math.min(1, best * c.draftMul);
       c.draft += (best - c.draft) * Math.min(1, dt * (best > c.draft ? 1.6 : 3));
     }
   }

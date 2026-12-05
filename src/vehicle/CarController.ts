@@ -83,6 +83,10 @@ export class CarController {
   driftTier = 0;
   /** Slipstream strength 0..1 (set by the race manager). */
   draft = 0;
+  /** Car-trait multipliers (1 = none). */
+  draftMul = 1;
+  driftMul = 1;
+  nearMissMul = 1;
   /** Accumulated damage 0..1: slows the car, pulls it to one side and smokes. */
   damage = 0;
   private pullDir = Math.random() < 0.5 ? -1 : 1;
@@ -244,7 +248,19 @@ export class CarController {
 
       const hardTurn = Math.abs(steerIn) > 0.5 && speedAbs > st.maxSpeed * 0.63;
       const grip = (hb ? 1.1 : hardTurn ? st.grip * 0.47 : st.grip) * gripMul;
+      const vl0 = vl;
       vl *= Math.exp(-grip * dt);
+      // a sliding tyre scrubs speed: the lateral momentum it kills is partly paid for by forward speed
+      const scrub = (Math.abs(vl0) - Math.abs(vl)) * 0.25;
+      if (Math.abs(vl0) > 1.5 && vf > 0) vf = Math.max(0, vf - scrub);
+      // weathervane: the tail follows the velocity, so a slide self-corrects unless it is held with throttle, handbrake or steering
+      if (vf > 2) {
+        const raw = Math.atan2(vl, vf);
+        const slip = Math.sign(raw) * Math.max(0, Math.abs(raw) - 0.22); // only a real slide self-corrects; normal cornering is untouched
+        const k = hb ? 0.5 : throttle > 0 ? 2.0 : 3.0;
+        const counter = steerIn !== 0 && Math.sign(-steerIn) === Math.sign(slip) ? 0.4 : 1; // counter-steer holds the angle
+        this.heading += slip * k * counter * dt * Math.min(1, gripMul);
+      }
     }
 
     this.vx = fx_ * vf + sx * vl;
@@ -289,7 +305,7 @@ export class CarController {
       } else if (this.offroad && this.speed > 10) {
         fx.spark(this.position.x - fx_ * 1.5, this.position.z - fz_ * 1.5, this.vx, this.vz, 1);
       }
-      if (this.damage > 0.45 && fx.smoke && Math.random() < this.damage * 0.5) fx.smoke(this.position.x + fx_ * 1.3, 1.0, this.position.z + fz_ * 1.3);
+      if (this.damage > 0.55 && fx.smoke && Math.random() < (this.damage - 0.5) * 0.45) fx.smoke(this.position.x + fx_ * 1.3, 1.0, this.position.z + fz_ * 1.3);
       if (wantsNitro || boosting) fx.flame(this.position.x - fx_ * 2.3, this.position.y + 0.55, this.position.z - fz_ * 2.3, -fx_ * 6, -fz_ * 6);
     }
     this.syncModel(dt, ctl);
@@ -313,7 +329,7 @@ export class CarController {
       this.driftTime += dt;
       const pts = this.speed * Math.min(1.6, Math.abs(this.lateralSpeed) / 6) * dt * 0.9 * zoneMul;
       this.driftPoints += pts;
-      this.nitro = Math.min(1, this.nitro + dt * 0.16 * this.stats.nitroRate * this.mods.driftNitroMul * zoneMul);
+      this.nitro = Math.min(1, this.nitro + dt * 0.16 * this.stats.nitroRate * this.mods.driftNitroMul * this.driftMul * zoneMul);
       if (this.offroad) this.driftDirty = true;
     }
     if (this.drifting) this.driftTier = this.driftTime >= 2.5 ? 3 : this.driftTime >= 1.5 ? 2 : this.driftTime >= 0.8 ? 1 : 0;

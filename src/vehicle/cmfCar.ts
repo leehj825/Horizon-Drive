@@ -57,7 +57,10 @@ async function decode(buf: ArrayBuffer): Promise<CmfCar> {
   const body = make(bodyPart.indexStart, bodyPart.indexCount, [0, 0, 0]);
   const wheels: CmfWheel[] = parts.filter((p) => p.center).map((p) => {
     const [cx, cy, cz] = p.center!;
-    return { geo: make(p.indexStart, p.indexCount, [cx, cy, cz]), cx, cy, cz, radius: p.radius ?? 0.07 };
+    const geo = make(p.indexStart, p.indexCount, [cx, cy, cz]);
+    geo.setAttribute('normal', (geo.getAttribute('normal') as THREE.BufferAttribute).clone()); // own copy: the stream is shared between parts
+    straightenWheel(geo);
+    return { geo, cx, cy, cz, radius: p.radius ?? 0.07 };
   });
 
   const tex = header.textures as Record<string, { mime: string; offset: number; length: number }>;
@@ -125,6 +128,26 @@ function recolour(src: ImageData, color: number): HTMLCanvasElement {
   return out;
 }
 
+/** Some models come with the wheels already toed or steered: find the axle from the vertices (the thin direction of the disc) and turn it back to the X axis. */
+function straightenWheel(g: THREE.BufferGeometry): void {
+  const pos = g.getAttribute('position');
+  const ix = g.getIndex();
+  const used = ix ? Array.from(new Set(Array.from(ix.array as ArrayLike<number>))) : Array.from({ length: pos.count }, (_, i) => i);
+  let mx = 0, mz = 0;
+  for (const i of used) { mx += pos.getX(i); mz += pos.getZ(i); }
+  mx /= used.length; mz /= used.length;
+  let sxx = 0, szz = 0, sxz = 0;
+  for (const i of used) { const x = pos.getX(i) - mx, z = pos.getZ(i) - mz; sxx += x * x; szz += z * z; sxz += x * z; }
+  // axle = eigenvector of the xz covariance with the smaller eigenvalue
+  const phiBig = 0.5 * Math.atan2(2 * sxz, sxx - szz); // angle of the major axis from +x
+  let phi = phiBig + Math.PI / 2;                       // minor axis (the axle)
+  while (phi > Math.PI / 2) phi -= Math.PI;
+  while (phi < -Math.PI / 2) phi += Math.PI;
+  if (Math.abs(phi) < 0.01 || Math.abs(phi) > 0.7) return; // already straight, or implausible
+  g.rotateY(phi);
+  g.computeBoundingBox();
+}
+
 async function decodeGlb(url: string): Promise<CmfCar> {
   const gltf = await new GLTFLoader().loadAsync(url);
   gltf.scene.updateWorldMatrix(true, true);
@@ -148,6 +171,7 @@ async function decodeGlb(url: string): Promise<CmfCar> {
     const g = wGeos[i];
     norm(g);
     g.translate(-v.x, -v.y, -v.z);
+    straightenWheel(g);
     return { geo: g, cx: v.x, cy: v.y, cz: v.z, radius: ((m.userData.radius as number) ?? 0.08) / len };
   });
   const sm = bodyMesh.material as THREE.MeshStandardMaterial;

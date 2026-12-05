@@ -201,6 +201,10 @@ export class Game implements MenuHost {
     const { stats, mods } = carSetup(this.save.data);
     this.player = new CarController(this.world.track, stats, mods, this.playerModel, {});
     this.player.features = this.world.features;
+    const trait = CARS[this.save.data.car].trait;
+    this.player.driftMul = trait === 'drifter' ? 1.4 : 1;
+    this.player.draftMul = trait === 'slipper' ? 1.4 : 1;
+    this.player.nearMissMul = trait === 'daredevil' ? 1.8 : 1;
     this.playerModel.applyLoadout(this.save.data.loadout);
     const gs = this.world.gridSlot(0);
     this.player.placeOnTrack(gs.s, gs.lat);
@@ -506,7 +510,7 @@ export class Game implements MenuHost {
         for (let i = 0; i < 26; i++) world.particles.emit(p.x, 0.8, p.z, (Math.random() - 0.5) * 14, 2 + Math.random() * 7, (Math.random() - 0.5) * 14, i % 3 ? 0xffb347 : 0xffffff, 1.2, 0.7, 14);
       },
       onWreck: (c) => { if (Math.hypot(c.position.x - this.player.position.x, c.position.z - this.player.position.z) < 40) this.wreckCount++; this.hud.toast(this.i18n.t('ui.wreck'), 'gold', 1000); for (let i = 0; i < 14; i++) world.particles.emit(c.position.x, 0.8, c.position.z, (Math.random() - 0.5) * 9, 2 + Math.random() * 5, (Math.random() - 0.5) * 9, 0xffb347, 1.1, 0.6, 14); },
-      onNearMiss: () => { this.hud.toast(this.i18n.t('ui.nearMiss', { n: 10 }), 'cyan', 1100); this.sfx.coin(); },
+      onNearMiss: (streak) => { this.hud.toast(this.i18n.t('ui.nearMiss', { n: 10 * streak }) + (streak > 1 ? ` ×${streak}` : ''), 'cyan', 1100); this.sfx.coin(); },
       onSmash: (kind, x, z, byPlayer) => {
         if (byPlayer) { this.smashCount++; this.rig.shake(kind === 1 ? 0.22 : 0.12); this.sfx.wall(kind === 1 ? 4 : 2); }
         for (let i = 0; i < 6; i++) world.particles.emit(x, 0.4, z, (Math.random() - 0.5) * 6, 1 + Math.random() * 3, (Math.random() - 0.5) * 6, kind === 1 ? 0xff8a3a : kind === 3 ? 0x7fc8ff : 0xffffff, 0.9, 0.5, 12);
@@ -787,7 +791,7 @@ export class Game implements MenuHost {
       driftPoints: p.driftPoints, driftActive: p.drifting,
       driftZone: world.track.driftZones.some(([a, b]) => p.tq.s / world.track.length >= a && p.tq.s / world.track.length <= b),
       coins: this.coinsCollected, offroad: p.offroad && race.phase === 'racing',
-      chain: p.chain, mult: p.chainMultiplier, chainActive: p.chainT > 0, tier: p.driftTier, draft: p.draft, damage: p.damage,
+      chain: p.chain, mult: p.chainMultiplier, chainActive: p.chainT > 0, tier: p.driftTier, draft: p.draft, damage: p.damage, fx: p.nitroActive ? 1 : p.boostTimer > 0 ? 0.7 : Math.max(0, (p.speed / p.stats.maxSpeed - 0.9) * 3),
     }, dt);
     this.hud.drawMinimap(dt, race.racers.map((r) => ({ x: r.car.position.x, z: r.car.position.z, player: r.isPlayer })));
   }
