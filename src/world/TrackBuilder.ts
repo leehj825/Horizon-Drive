@@ -8,6 +8,7 @@ import { along, instanceParts, mulberry32, scatter, stdMat, unitBox, unitCone, u
 import { adTexture, bannerTexture, checkerTexture, chevronTexture, glowTexture, jumbotronTexture, kerbTexture, windowTexture } from './textures';
 import type { Track } from './track';
 import { buildCity } from './CityBuilder';
+import { applyAsphalt, asphaltTexture } from './surface';
 import { mergeStatic } from './mergeStatic';
 
 export type SignalState = 'green' | 'amber' | 'red';
@@ -85,10 +86,12 @@ export function buildTrack(track: Track, preset: BiomePreset, level: number, opt
   }
 
   const city = !!track.city;
-  if (city) buildCity(track, preset, group, disposables);
+  const asphaltTex = asphaltTexture(preset.trackShape.seed);
+  disposables.push(asphaltTex);
+  if (city) animators.push(...buildCity(track, preset, group, disposables, asphaltTex));
 
   // ---- road surface ----
-  const road = mats(dbl(stdMat(preset.roadColor, { roughness: preset.id === 'neon_street' ? 0.32 : 0.9, metalness: preset.id === 'neon_street' ? 0.25 : 0 })));
+  const road = applyAsphalt(mats(dbl(stdMat(preset.roadColor, { roughness: preset.id === 'neon_street' ? 0.32 : 0.9, metalness: preset.id === 'neon_street' ? 0.25 : 0 }))), asphaltTex);
   addMesh(ribbonGeometry(track, { latA: -hw, latB: hw, y: 0.02, vScale: 12 }), road);
   for (const sgn of [1, -1]) {
     addMesh(ribbonGeometry(track, { latA: sgn * hw, latB: sgn * (W + 0.1), y: 0.0, vScale: 12 }), mats(dbl(stdMat(preset.shoulderColor))));
@@ -144,11 +147,14 @@ export function buildTrack(track: Track, preset: BiomePreset, level: number, opt
       spots = track.pickStraights(preset.traffic.cross, Math.max(260, L / (preset.traffic.cross + 1) * 0.8), avoidS);
     }
     const signalCol: Record<SignalState, number> = { green: 0x35ff7a, amber: 0xffc928, red: 0xff2a3a };
-    const crossMat = mats(dbl(stdMat(preset.roadColor, { roughness: preset.id === 'neon_street' ? 0.32 : 0.9, metalness: preset.id === 'neon_street' ? 0.25 : 0, flatShading: false })));
+    const crossMat = applyAsphalt(mats(dbl(stdMat(preset.roadColor, { roughness: preset.id === 'neon_street' ? 0.32 : 0.9, metalness: preset.id === 'neon_street' ? 0.25 : 0, flatShading: false }))), asphaltTex);
     const white = mats(new THREE.MeshBasicMaterial({ color: 0x8a93ad }));
     const stripeP: Placement[] = [];
     const dashP: Placement[] = [];
     const poleP: Placement[] = [];
+    const stopP: Placement[] = [];
+    const poleBodyMat = stdMat(0x232734, { metalness: 0.5, roughness: 0.5 });
+    const arrowGeo = (() => { const sh = new THREE.Shape(); sh.moveTo(0, 2.2); sh.lineTo(0.9, 0.8); sh.lineTo(0.3, 0.8); sh.lineTo(0.3, -1.6); sh.lineTo(-0.3, -1.6); sh.lineTo(-0.3, 0.8); sh.lineTo(-0.9, 0.8); sh.closePath(); const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); return geom(g); })();
     for (const s of spots) {
       track.wallGaps.push([s - STREET - 1, s + STREET + 1, 0]);
       const i = track.indexAt(s);
@@ -182,11 +188,37 @@ export function buildTrack(track: Track, preset: BiomePreset, level: number, opt
         group.add(lamp);
       }
       void sig;
+      // stop lines + lane arrows, mast arm with hanging heads over the approach lanes
+      for (const dir of [-1, 1]) {
+        const sl = track.pointAt(s + dir * (STREET + 6.2), dir < 0 ? -hw / 2 : hw / 2);
+        stopP.push({ x: sl.x, y: 0.046, z: sl.z, rot: h, sx: hw - 0.8, sy: 0.04, sz: 0.5 });
+        const ap = track.pointAt(s + dir * (STREET + 14), dir < 0 ? -hw / 2 : hw / 2);
+        const arrow = new THREE.Mesh(arrowGeo, white);
+        arrow.position.set(ap.x, 0.05, ap.z);
+        arrow.rotation.y = h + (dir < 0 ? 0 : Math.PI);
+        group.add(arrow);
+      }
+      {
+        const mp = track.pointAt(s - STREET - 7, 0);
+        const beam = new THREE.Mesh(geom(new THREE.BoxGeometry(0.22, 0.22, hw + W + 1.8)), poleBodyMat);
+        beam.position.set(mp.x, 5.55, mp.z);
+        beam.rotation.y = h + Math.PI / 2;
+        beam.translateX(0);
+        beam.position.x += cx * -(hw + W) * 0 ;
+        group.add(beam);
+        const hp = track.pointAt(s - STREET - 7, -hw / 2);
+        const head = new THREE.Mesh(geom(new THREE.BoxGeometry(0.5, 0.5, 0.12)), lightMat);
+        head.position.set(hp.x, 5.1, hp.z);
+        head.rotation.y = h + Math.PI;
+        head.translateZ(0.3);
+        group.add(head);
+      }
       intersections.push({
         s, x, z, cx, cz, heading: h, halfStreet: STREET,
         setSignal(state) { lightMat.color.setHex(signalCol[state]); },
       });
     }
+    wantInst(stopP, [{ geo: unitBox(), mat: white.clone() }]);
     wantInst(stripeP, [{ geo: unitBox().translate(0, 0, 0), mat: white }]);
     wantInst(dashP, [{ geo: unitBox(), mat: white.clone() }]);
     const poleMat = stdMat(0x232734, { metalness: 0.5, roughness: 0.5 });
@@ -354,9 +386,9 @@ export function buildTrack(track: Track, preset: BiomePreset, level: number, opt
   }
   if (lookup('mesaRock')) {
     const mesa = new THREE.MeshStandardMaterial({ color: 0xb4532a, roughness: 0.95, flatShading: true });
-    const big = scatter(track, rng, 34, 40, 340, (r) => { const w = 40 + r() * 80; return [w, 30 + r() * 80, w * (0.7 + r() * 0.5)]; }, { clearance: 28 });
+    const big = scatter(track, rng, 34, 40, 340, (r) => { const w = 40 + r() * 80; return [w, 30 + r() * 80, w * (0.7 + r() * 0.5)]; }, { clearance: 28, radiusMul: 1 });
     wantInst(big, [{ geo: unitCyl(0.72, 1, 7), mat: mesa }, { geo: unitCyl(0.5, 0.74, 7), mat: new THREE.MeshStandardMaterial({ color: 0xd9743c, roughness: 0.95, flatShading: true }), local: new THREE.Matrix4().compose(new THREE.Vector3(0, 0.999, 0), new THREE.Quaternion(), new THREE.Vector3(0.9, 0.25, 0.9)) }]);
-    const rocks = scatter(track, rng, 80, 5, 60, (r) => { const s = 1.2 + r() * 3.4; return [s * 1.3, s, s]; });
+    const rocks = scatter(track, rng, 80, 5, 60, (r) => { const s = 1.2 + r() * 3.4; return [s * 1.3, s, s]; }, { radiusMul: 1 });
     const rg = new THREE.DodecahedronGeometry(1, 0); rg.translate(0, 0.5, 0);
     wantInst(rocks, [{ geo: rg, mat: new THREE.MeshStandardMaterial({ color: 0x9a4a28, roughness: 1, flatShading: true }) }]);
   }
@@ -490,11 +522,11 @@ export function buildTrack(track: Track, preset: BiomePreset, level: number, opt
     ]);
   }
   if (lookup('snowRock')) {
-    const place = scatter(track, rng, 70, 5, 110, (r) => { const s = 1.5 + r() * r() * 9; return [s * 1.2, s, s]; }, { clearance: 4 });
+    const place = scatter(track, rng, 70, 5, 110, (r) => { const s = 1.5 + r() * r() * 9; return [s * 1.2, s, s]; }, { clearance: 4, radiusMul: 1 });
     const rg = new THREE.DodecahedronGeometry(1, 0); rg.translate(0, 0.4, 0);
     wantInst(place, [{ geo: rg, mat: stdMat(0xa7b3b8, { roughness: 1 }) }]);
     // distant peaks
-    const peaks = scatter(track, rng, 16, 180, 700, (r) => { const s = 90 + r() * 140; return [s, s * (1.1 + r() * 0.8), s]; }, { clearance: 140 });
+    const peaks = scatter(track, rng, 16, 180, 700, (r) => { const s = 90 + r() * 140; return [s, s * (1.1 + r() * 0.8), s]; }, { clearance: 140, radiusMul: 1 });
     wantInst(peaks, [{ geo: unitCone(1, 6), mat: stdMat(0xdbe7ee) }, { geo: unitCone(0.5, 6), mat: stdMat(0xffffff), local: new THREE.Matrix4().compose(new THREE.Vector3(0, 0.62, 0), new THREE.Quaternion(), new THREE.Vector3(1, 0.4, 1)) }]);
   }
 

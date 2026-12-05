@@ -13,6 +13,7 @@ import { Track } from './track';
 import { withProceduralRoute } from './procRoute';
 import { TrainCrossing } from './TrainCrossing';
 import { findAlleys } from './alleys';
+import { cloudTexture, resetRoadMats, skylineTexture, sunGlowTexture, type SkylineKind } from './surface';
 
 export interface Quality {
   shadows: boolean;
@@ -36,6 +37,8 @@ export interface BiomeWorld {
   opts: WorldOptions;
   /** Road grip multiplier of the weather (1 = dry). */
   gripMul: number;
+  /** 0 = dry road, 1 = soaked: the game applies it with the reflection map. */
+  wetness: number;
   preset: BiomePreset;
   level: number;
   track: Track;
@@ -61,6 +64,7 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
   if (!basePreset) throw new Error(`Unknown biome: ${biomeId}`);
   const preset = opts.routeSeed ? withProceduralRoute(basePreset, opts.routeSeed) : basePreset;
   const wx: Conditions = opts.weather ?? 'default';
+  resetRoadMats();
   const root = new THREE.Group();
   scene.add(root);
   const disposables: { dispose(): void }[] = [];
@@ -72,6 +76,7 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
   let ambC = preset.ambientLight.color, ambI = preset.ambientLight.intensity;
   let sunC = preset.sunLight.color, sunI = preset.sunLight.intensity, hemiI = 0.45;
   let gripMul = 1;
+  const wetness = wx === 'rain' ? 1 : wx === 'fog' ? 0.25 : preset.weather === 'rain' ? 0.85 : wx === 'night' ? 0.4 : 0;
   if (wx === 'night') {
     skyC = mixCol(scaleCol(skyC, 0.1), 0x050a1e, 0.6); horizonC = mixCol(scaleCol(horizonC, 0.2), 0x101a44, 0.6);
     fogC = 0x0b1233; fogD *= 1.15; ambC = 0x6a78b8; ambI = Math.min(ambI, 0.62); sunC = 0x9fb4ff; sunI = 0.35; hemiI = 0.22;
@@ -110,6 +115,36 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
     root.add(stars);
     disposables.push(g, m);
   }
+
+  // distant skyline / ridge ring, clouds and a glow round the sun
+  const nightish = wx === 'night' || preset.id === 'neon_street';
+  const skylineKind: SkylineKind = preset.cityStyle ? 'city' : preset.id === 'alpine_pass' ? 'ridge' : preset.id === 'red_canyon' ? 'mesa' : 'town';
+  const haze = nightish ? '#080a18' : '#' + new THREE.Color(mixCol(horizonC, 0x2b3d57, preset.cityStyle === 'harbor' ? 0.7 : 0.4)).getHexString();
+  const lit = nightish ? (preset.id === 'neon_street' ? 'neon' : 'warm') : preset.cityStyle === 'harbor' ? 'warm' : null;
+  const skyTex = skylineTexture(skylineKind, wx === 'fog' ? '#' + new THREE.Color(fogC).getHexString() : haze, wx === 'fog' ? null : lit, preset.trackShape.seed);
+  const skyMatH = new THREE.MeshBasicMaterial({ map: skyTex, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false });
+  const bandH = skylineKind === 'ridge' ? 900 : skylineKind === 'city' ? 460 : 340;
+  const skyline = new THREE.Mesh(new THREE.CylinderGeometry(2300, 2300, bandH, 48, 1, true), skyMatH);
+  skyline.renderOrder = -9;
+  root.add(skyline);
+  disposables.push(skyline.geometry, skyMatH, skyTex);
+  let clouds: THREE.Mesh | null = null;
+  if (!nightish && wx !== 'fog') {
+    const ct = cloudTexture(preset.trackShape.seed);
+    const cm = new THREE.MeshBasicMaterial({ map: ct, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false, opacity: wx === 'rain' ? 0.95 : 0.85, color: wx === 'rain' ? 0x6f7787 : mixCol(0xffffff, sunC, 0.35) });
+    clouds = new THREE.Mesh(new THREE.CylinderGeometry(2600, 2600, 560, 40, 1, true), cm);
+    clouds.renderOrder = -8;
+    root.add(clouds);
+    disposables.push(clouds.geometry, cm, ct);
+  }
+  const glowTex = sunGlowTexture();
+  const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, color: wx === 'night' ? 0xaab8ff : preset.id === 'neon_street' ? 0xff5ab8 : sunC, transparent: true, opacity: wx === 'night' ? 0.5 : 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const sunGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glowMat);
+  sunGlow.scale.setScalar(wx === 'night' ? 700 : 1500);
+  sunGlow.visible = sunDisc.visible;
+  sunGlow.renderOrder = -7;
+  root.add(sunGlow);
+  disposables.push(sunGlow.geometry, glowMat, glowTex);
 
   // lights
   const ambient = new THREE.AmbientLight(ambC, ambI);
@@ -152,7 +187,7 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
 
   const L = track.length;
   const world: BiomeWorld = {
-    opts, gripMul, preset, level: locationLevel, track,
+    opts, gripMul, preset, wetness, level: locationLevel, track,
     trackFeatures: featuresFor(locationLevel),
     features: built.features,
     coins, particles, skids, sun, root, intersections: built.intersections, props, train,
@@ -167,6 +202,10 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
       sky.position.copy(cam);
       stars?.position.copy(cam);
       sunDisc.position.copy(cam).addScaledVector(sunDir, 2600);
+      sunGlow.position.copy(cam).addScaledVector(sunDir, 2550);
+      sunGlow.lookAt(cam);
+      skyline.position.set(cam.x, bandH / 2 - 20, cam.z);
+      if (clouds) { clouds.position.set(cam.x, 380, cam.z); clouds.rotation.y += dt * 0.004; }
       // shadow camera follows the action, snapped to texels to avoid shimmer
       sun.target.position.copy(focus);
       sun.position.copy(focus).addScaledVector(sunDir, 160);

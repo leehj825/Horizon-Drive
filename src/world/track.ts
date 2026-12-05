@@ -219,6 +219,17 @@ export class Track {
     return bd === Infinity ? 1e9 : Math.sqrt(bd);
   }
 
+  /** Exact distance to the nearest centre-line sample over the whole lap (slow: used for big scenery only). */
+  distanceToRoadExact(x: number, z: number): number {
+    let bd = Infinity;
+    for (let i = 0; i < this.n; i++) {
+      const dx = x - this.px[i], dz = z - this.pz[i];
+      const d = dx * dx + dz * dz;
+      if (d < bd) bd = d;
+    }
+    return Math.sqrt(bd);
+  }
+
   /** Smallest turning radius of the layout (diagnostic). */
   minRadius(): number {
     let m = Infinity;

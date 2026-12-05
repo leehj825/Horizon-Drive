@@ -1,6 +1,7 @@
 import { Game, type GameOptions } from './game';
 import './ui/style.css';
 import { setupTouch } from './ui/touch';
+import { loadCmfCars } from './vehicle/cmfCar';
 import type { BiomeId } from './data/biomes';
 import type { RaceMode } from './data/progression';
 
@@ -16,16 +17,19 @@ if (q.get('bot') === '1') opts.autopilot = true;
 if (q.get('bloom') === '0') opts.quality = { ...opts.quality, bloom: false };
 if (q.get('shadows') === '0') opts.quality = { ...opts.quality, shadows: false };
 
-const canvas = document.getElementById('game') as HTMLCanvasElement;
-const ui = document.getElementById('ui') as HTMLElement;
-const game = new Game(canvas, ui, opts);
-setupTouch(game.input);
-(window as unknown as { __hd: Game }).__hd = game;
-
-// the first frame is up: fade the loading splash out
-requestAnimationFrame(() => requestAnimationFrame(() => {
-  const sp = document.getElementById('splash');
-  if (!sp) return;
-  sp.style.opacity = '0';
-  setTimeout(() => sp.remove(), 600);
-}));
+async function boot(): Promise<void> {
+  await loadCmfCars(); // custom car bodies (falls back to the built-in ones when missing)
+  const canvas = document.getElementById('game') as HTMLCanvasElement;
+  const ui = document.getElementById('ui') as HTMLElement;
+  const game = new Game(canvas, ui, opts);
+  setupTouch(game.input);
+  (window as unknown as { __hd: Game }).__hd = game;
+  // the first frame is up: fade the loading splash out
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const sp = document.getElementById('splash');
+    if (!sp) return;
+    sp.style.opacity = '0';
+    setTimeout(() => sp.remove(), 600);
+  }));
+}
+void boot();
