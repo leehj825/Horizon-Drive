@@ -2,6 +2,7 @@ import { Game, type GameOptions } from './game';
 import './ui/style.css';
 import { setupTouch } from './ui/touch';
 import { setSafeMode } from './world/surface';
+import { CARS, type CarId } from './data/cars';
 import { loadCmfCars } from './vehicle/cmfCar';
 import type { BiomeId } from './data/biomes';
 import type { RaceMode } from './data/progression';
@@ -30,11 +31,15 @@ const showFail = (m: string): void => {
 window.addEventListener('error', (e) => showFail(String(e.message || e.error)));
 window.addEventListener('unhandledrejection', (e) => showFail(String((e.reason && e.reason.message) || e.reason)));
 
+function savedShape(): ReturnType<() => (typeof CARS)[CarId]['shape']> | undefined {
+  try { const id = (JSON.parse(localStorage.getItem('hd_save_v1') || '{}') as { car?: CarId }).car; return CARS[id ?? 'coupe']?.shape; } catch { return undefined; }
+}
+
 let safe = q.get('safe') === '1';
 
 async function boot(): Promise<void> {
   // custom car bodies: never block start-up on them (slow network / missing files keep the built-in bodies)
-  await Promise.race([loadCmfCars().catch(() => {}), new Promise<void>((r) => setTimeout(r, 6000))]);
+  await Promise.race([loadCmfCars(savedShape()).catch(() => {}), new Promise<void>((r) => setTimeout(r, 6000))]);
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const ui = document.getElementById('ui') as HTMLElement;
   setSafeMode(safe);

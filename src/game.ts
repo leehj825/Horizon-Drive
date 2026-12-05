@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { onCarLoaded } from './vehicle/cmfCar';
 import { Music } from './audio/Music';
 import { Synth } from './audio/Synth';
 import { CameraRig } from './camera/CameraRig';
@@ -128,6 +129,10 @@ export class Game implements MenuHost {
     document.documentElement.lang = this.i18n.lang;
 
     this.buildPlayerModel();
+    onCarLoaded((shape) => {
+      if (CARS[this.save.data.car].shape !== shape) return;
+      if (this.state === 'menu') this.buildPlayerModel(); else this.modelKey = ''; // rebuilt at the next launch
+    });
     this.levelOverride = opts.level ?? null;
     if (opts.autopilot) { this.autopilot = new AIDriver(0.97, 0); this.autopilot.avoid = 'swerve'; }
 
