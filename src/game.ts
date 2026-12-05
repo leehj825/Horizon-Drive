@@ -196,6 +196,7 @@ export class Game implements MenuHost {
       this.carEnvRT = buildCarEnv(this.renderer, { sky: pr.skyColor, horizon: pr.horizonColor, ground: pr.groundColor, accent: pr.fxColor, sun: pr.sunLight.color, night });
       setCarEnvMap(this.carEnvRT.texture);
       setRoadWetness(this.carEnvRT.texture, this.world.wetness);
+      this.lastWet = 0;
       old?.dispose();
       this.playerModel.setUnderglow?.(night);
     }
@@ -606,6 +607,7 @@ export class Game implements MenuHost {
     };
   }
   private pendingResults: ResultsData | null = null;
+  private lastWet = 0;
 
   // ---------- loop ----------
   private frame(now: number): void {
@@ -615,7 +617,19 @@ export class Game implements MenuHost {
     this.tick(dt);
   }
 
+  /** Passing-storm condition: a rain front rolls in 25-45 s into the race (darker sky, wet and slipperier road). */
+  private updateStorm(): void {
+    if (this.world?.opts.weather !== 'storm' || !this.race) return;
+    const world = this.world;
+    const f = this.race.phase === 'countdown' ? 0 : Math.max(0, Math.min(1, (this.race.time - 25) / 20));
+    const sm = f * f * (3 - 2 * f);
+    world.setStorm(sm);
+    for (const r of this.race.racers) r.car.roadGripMul = world.gripMul;
+    if (Math.abs(sm - this.lastWet) > 0.05) { this.lastWet = sm; setRoadWetness(this.carEnvRT?.texture ?? null, sm); }
+  }
+
   private renderOnly(dt: number): void {
+    this.updateStorm();
     this.world!.update(dt, this.time, this.player.position, this.camera.position);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
@@ -661,6 +675,7 @@ export class Game implements MenuHost {
     }
 
     const focus = this.state === 'menu' ? this.playerModel.root.position : this.player.position;
+    this.updateStorm();
     world.update(dt, this.time, focus, this.camera.position);
     if (this.state === 'race' || this.state === 'paused') this.audioTick();
     else this.sfx.engine(0, 0, false, 0, false);
