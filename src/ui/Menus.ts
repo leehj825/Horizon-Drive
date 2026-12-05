@@ -62,7 +62,7 @@ export interface MenuHost {
   startReplay(): void;
 }
 
-const MODES: RaceMode[] = ['time_attack', 'duel', 'circuit', 'elimination', 'drift_trial', 'speed_run', 'delivery', 'pink_slip', 'boss'];
+const MODES: RaceMode[] = ['time_attack', 'duel', 'circuit', 'elimination', 'drift_trial', 'speed_run', 'delivery', 'checkpoint', 'taxi', 'pink_slip', 'boss'];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** DOM menus: main, race setup, garage, locations, results, pause. Pure view over SaveState. */
@@ -433,7 +433,7 @@ export class Menus {
     const won = r.position === 1;
     return `<div class="panel results">
       <h2 class="${won && !r.failed ? 'win' : ''}">${r.failed ? this.t('results.failed') : won ? this.t('results.win') : this.t('results.lose')}</h2>
-      <div class="big-pos">${['time_attack', 'drift_trial', 'speed_run', 'delivery'].includes(r.mode) ? (r.mode === 'drift_trial' ? `${Math.round(r.score ?? 0)} ${r.medal ? ['', '🥉', '🥈', '🥇'][r.medal] : ''}` : '') : this.t('results.ordinal' + Math.min(4, r.position))}</div>
+      <div class="big-pos">${['time_attack', 'drift_trial', 'speed_run', 'delivery', 'checkpoint', 'taxi'].includes(r.mode) ? (r.mode === 'drift_trial' ? `${Math.round(r.score ?? 0)} ${r.medal ? ['', '🥉', '🥈', '🥇'][r.medal] : ''}` : '') : this.t('results.ordinal' + Math.min(4, r.position))}</div>
       ${r.timeMedal && r.timeMedal.medal ? `<div class="bonus">${['', '🥉', '🥈', '🥇'][r.timeMedal.medal]} ${r.timeMedal.improved ? this.t('ui.newMedal') + (r.timeMedal.credits ? ` +${r.timeMedal.credits} ${this.t('ui.credits')}` : '') + (r.timeMedal.techParts ? ` +${r.timeMedal.techParts} ${this.t('ui.techParts')}` : '') : ''}</div>` : ''}
       ${r.slip ? `<div class="bonus">${r.slip.won ? this.t('results.slipWon', { car: this.t('cars.' + r.slip.car + '.name') }) : this.t('results.slipLost') + ' −' + r.slip.stake}</div>` : ''}
       <div class="line"><span>${this.t('results.time')}</span><b>${fmtTime(r.time)}${r.newBest ? ` <em>${this.t('ui.newBest')}</em>` : ''}</b></div>

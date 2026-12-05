@@ -444,7 +444,7 @@ export class Game implements MenuHost {
       duel: [(0.85 + (lv - 1) * 0.014) * adj],
       circuit: trio,
       elimination: trio,
-      drift_trial: [], speed_run: [], delivery: [],
+      drift_trial: [], speed_run: [], delivery: [], checkpoint: [], taxi: [],
       pink_slip: [(0.95 + (lv - 1) * 0.014) * adj],
       boss: [1.1 * adj],
     };
@@ -496,10 +496,12 @@ export class Game implements MenuHost {
       },
       onFail: (reason) => {
         this.rig.shake(1.2); this.sfx.wall(30);
-        this.hud.center(this.i18n.t(reason === 'bomb' ? 'ui.bombBlew' : 'ui.cargoLost'), 1.8, 'crash');
+        this.hud.center(this.i18n.t(reason === 'bomb' ? 'ui.bombBlew' : reason === 'time' ? 'ui.timeUp' : 'ui.cargoLost'), 1.8, 'crash');
         const p = this.player.position;
-        for (let i = 0; i < 60; i++) world.particles.emit(p.x, 1, p.z, (Math.random() - 0.5) * 22, 2 + Math.random() * 12, (Math.random() - 0.5) * 22, i % 2 ? 0xff7a1a : 0xffe08a, 1.6, 0.9, 12);
+        if (reason !== 'time') for (let i = 0; i < 60; i++) world.particles.emit(p.x, 1, p.z, (Math.random() - 0.5) * 22, 2 + Math.random() * 12, (Math.random() - 0.5) * 22, i % 2 ? 0xff7a1a : 0xffe08a, 1.6, 0.9, 12);
       },
+      onCheckpoint: (b, n) => { this.hud.toast(this.i18n.t('ui.checkpoint', { s: Math.round(b), n }), 'cyan', 1300); this.sfx.coin(); },
+      onRide: (k, f) => { this.hud.toast(k === 'picked' ? this.i18n.t('ui.ridePicked') : k === 'done' ? this.i18n.t('ui.rideDone', { f }) : this.i18n.t('ui.rideLate'), k === 'late' ? 'gold' : 'cyan', 1600); this.sfx.coin(); },
       onCollide: (s, bumper) => { this.rig.shake(Math.min(0.5, s * 0.04)); this.sfx.wall(s * 0.6); if (bumper) this.hud.toast('💥', 'cyan', 600); },
       onCrash: (s) => {
         this.rig.shake(1.0);
@@ -567,7 +569,7 @@ export class Game implements MenuHost {
       coins: this.coinsCollected, gates: this.gatesPassed,
       nearMisses: r.nearMisses, smashes: this.smashCount,
       difficulty: d.settings.difficulty, traffic: this.trafficSetting, wrecks: this.wreckCount,
-      noRecords: this.special, score: this.player.driftScore, integrity: r.cargo, failed: r.failed, stake: this.slip?.stake, prizeCar: this.slip?.car ?? null,
+      noRecords: this.special, score: this.player.driftScore, integrity: r.cargo, failed: r.failed, checkpoints: r.extra?.checkpoints, fares: r.extra?.fares, stake: this.slip?.stake, prizeCar: this.slip?.car ?? null,
     };
     const prevBest = mode === 'drift_trial' ? d.bestScores[`${biome}:${mode}`] : d.bestTimes[`${biome}:${mode}`];
     d.damage = this.player.damage;
@@ -780,6 +782,8 @@ export class Game implements MenuHost {
     let extra2: string | null = null;
     if (race.mode === 'drift_trial') { const left = Math.max(0, DRIFT_TRIAL_TIME - race.time); extra = { label: `${t('ui.timeLeft')} ${Math.ceil(left)}s`, frac: left / DRIFT_TRIAL_TIME, kind: left < 15 ? 'warn' : '' }; extra2 = `${t('ui.scoreL')} ${Math.round(p.driftScore)}`; }
     else if (race.mode === 'speed_run') { const thr = race.bombSpeed(); extra = { label: t('ui.bombLabel', { v: Math.round(thr * 3.6) }), frac: race.bomb, kind: race.bomb < 0.35 ? 'warn' : 'good' }; }
+    else if (race.mode === 'checkpoint' && race.extra) { const e = race.extra; extra = { label: `${t('ui.timeLeft')} ${Math.max(0, Math.ceil(e.timeLeft))}s`, frac: e.timeLeft / e.timeMax, kind: e.timeLeft < 8 ? 'warn' : 'good' }; extra2 = `${t('ui.cpLabel')} ${e.checkpoints}`; }
+    else if (race.mode === 'taxi' && race.extra) { const e = race.extra; extra = { label: e.phase === 'pickup' ? t('ui.taxiPick', { n: Math.min(4, e.ridesDone + e.ridesLate + 1) }) : t('ui.taxiDrop', { s: Math.max(0, Math.ceil(e.timeLeft)) }), frac: e.phase === 'pickup' ? 1 : e.timeLeft / e.timeMax, kind: e.phase === 'drop' && e.timeLeft < 8 ? 'warn' : 'gold' }; extra2 = `${t('ui.fareLabel')} ${e.fares}`; }
     else if (race.mode === 'delivery') extra = { label: t('ui.cargoLabel', { p: Math.round(race.cargo * 100) }), frac: race.cargo, kind: race.cargo < 0.4 ? 'warn' : 'gold' };
     else if (race.mode === 'elimination') extra2 = t('ui.elimLeft', { n: race.racers.filter((x) => !x.eliminated).length });
     this.hud.update({

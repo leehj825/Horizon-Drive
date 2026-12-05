@@ -6,7 +6,7 @@ import { EQUIPMENT, modsFor, type EquipmentId } from './equipment';
 import type { Difficulty, Perk, SaveData, TrafficSetting } from './saveState';
 import { MAX_LOCATION_LEVEL, MAX_UPGRADE, locationCost, payoutMultiplier, tunedStats, upgradeCost, type UpgradeId } from './upgrades';
 
-export type RaceMode = 'time_attack' | 'duel' | 'circuit' | 'elimination' | 'drift_trial' | 'speed_run' | 'delivery' | 'pink_slip' | 'boss';
+export type RaceMode = 'time_attack' | 'duel' | 'circuit' | 'elimination' | 'drift_trial' | 'speed_run' | 'delivery' | 'checkpoint' | 'taxi' | 'pink_slip' | 'boss';
 
 export function isBiomeUnlocked(save: SaveData, id: BiomeId): boolean {
   const gate = BIOME_PRESETS[id].unlockedBy;
@@ -91,6 +91,9 @@ export interface RaceStats {
   score?: number;
   /** Delivery cargo integrity 0..1. */
   integrity?: number;
+  /** Checkpoints reached (Checkpoint Rush) and fares earned (Taxi Run). */
+  checkpoints?: number;
+  fares?: number;
   /** Bomb exploded / cargo destroyed. */
   failed?: boolean;
   stake?: number;
@@ -127,7 +130,7 @@ export interface Payout {
 const POSITION_PAY: Record<RaceMode, number[]> = {
   time_attack: [],
   elimination: [600, 360, 200, 90],
-  drift_trial: [], speed_run: [], delivery: [],
+  drift_trial: [], speed_run: [], delivery: [], checkpoint: [], taxi: [],
   pink_slip: [750, 0],
   duel: [450, 120],
   circuit: [550, 340, 190, 90],
@@ -150,6 +153,10 @@ export function computePayout(save: SaveData, r: RaceStats): Payout {
     if (medal) lines.push({ key: 'payMedal', value: [0, 300, 600, 1000][medal] });
   } else if (r.mode === 'speed_run') {
     lines.push({ key: r.failed ? 'payFinish' : 'payBomb', value: r.failed ? 60 : 550 });
+  } else if (r.mode === 'checkpoint') {
+    lines.push({ key: 'payCheckpoint', value: (r.failed ? 40 : 300) + (r.checkpoints ?? 0) * 25 });
+  } else if (r.mode === 'taxi') {
+    lines.push({ key: 'payFare', value: Math.min(2000, r.fares ?? 0) });
   } else if (r.mode === 'delivery') {
     lines.push({ key: r.failed ? 'payFinish' : 'payCargo', value: r.failed ? 40 : Math.round(600 * (r.integrity ?? 1)) });
     if (!r.failed && r.time <= preset.parTime * 0.62) lines.push({ key: 'payParBeat', value: 200 });
@@ -172,6 +179,8 @@ export function computePayout(save: SaveData, r: RaceStats): Payout {
   if (r.mode === 'time_attack') techParts = beatPar ? 1 : 0;
   else if (r.mode === 'drift_trial') techParts = medal === 3 ? 2 : medal === 2 ? 1 : 0;
   else if (r.mode === 'speed_run') techParts = r.failed ? 0 : 1;
+  else if (r.mode === 'checkpoint') techParts = !r.failed ? 1 : 0;
+  else if (r.mode === 'taxi') techParts = (r.fares ?? 0) >= 1100 ? 1 : 0;
   else if (r.mode === 'delivery') techParts = !r.failed && (r.integrity ?? 0) >= 0.9 ? 1 : 0;
   else if (r.mode === 'pink_slip') {
     if (won) { techParts = 1; prizeCar = r.prizeCar ?? null; stakeBack = (r.stake ?? 0) * 2; }
