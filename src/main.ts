@@ -18,7 +18,8 @@ if (q.get('bloom') === '0') opts.quality = { ...opts.quality, bloom: false };
 if (q.get('shadows') === '0') opts.quality = { ...opts.quality, shadows: false };
 
 async function boot(): Promise<void> {
-  await loadCmfCars(); // custom car bodies (falls back to the built-in ones when missing)
+  // custom car bodies: never block start-up on them (slow network / missing files keep the built-in bodies)
+  await Promise.race([loadCmfCars().catch(() => {}), new Promise<void>((r) => setTimeout(r, 6000))]);
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const ui = document.getElementById('ui') as HTMLElement;
   const game = new Game(canvas, ui, opts);
@@ -32,4 +33,8 @@ async function boot(): Promise<void> {
     setTimeout(() => sp.remove(), 600);
   }));
 }
-void boot();
+boot().catch((e) => {
+  const sp = document.getElementById('splash');
+  if (sp) sp.textContent = 'Failed to start: ' + (e instanceof Error ? e.message : String(e));
+  console.error(e);
+});
