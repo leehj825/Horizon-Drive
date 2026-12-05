@@ -281,6 +281,8 @@ export const TRANSLATIONS = {
       turbo: { name: 'Turbo', desc: 'Faster acceleration and nitro recharge.' },
       tires: { name: 'Tires', desc: 'More cornering grip and drift stability.' },
       chassis: { name: 'Chassis', desc: 'Smaller wall penalty and less damage from crashes.' },
+      weight: { name: 'Lightweight', desc: 'Strip weight: quicker acceleration, a little more grip and top speed.' },
+      nos: { name: 'NOS System', desc: 'Bigger nitro: faster recharge and more nitro from drifting.' },
     },
     tiers: {
       1: { name: 'Raw Track', desc: 'Base payout 1.0x.' },
@@ -617,6 +619,8 @@ export const TRANSLATIONS = {
       turbo: { name: '터보', desc: '가속과 니트로 충전 속도 증가.' },
       tires: { name: '타이어', desc: '코너링 그립과 드리프트 안정성 향상.' },
       chassis: { name: '섀시', desc: '벽 충돌 감속 감소, 충돌 손상 감소.' },
+      weight: { name: '경량화', desc: '무게를 줄여 가속이 빨라지고 접지력과 최고속도가 조금 오릅니다.' },
+      nos: { name: 'NOS 시스템', desc: '니트로 충전 속도와 드리프트 니트로 획득량이 늘어납니다.' },
     },
     tiers: {
       1: { name: '기본 도로', desc: '기본 상금 1.0배.' },

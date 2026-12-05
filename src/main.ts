@@ -1,6 +1,7 @@
 import { Game, type GameOptions } from './game';
 import './ui/style.css';
 import { setupTouch } from './ui/touch';
+import { setSafeMode } from './world/surface';
 import { loadCmfCars } from './vehicle/cmfCar';
 import type { BiomeId } from './data/biomes';
 import type { RaceMode } from './data/progression';
@@ -29,11 +30,15 @@ const showFail = (m: string): void => {
 window.addEventListener('error', (e) => showFail(String(e.message || e.error)));
 window.addEventListener('unhandledrejection', (e) => showFail(String((e.reason && e.reason.message) || e.reason)));
 
+let safe = q.get('safe') === '1';
+
 async function boot(): Promise<void> {
   // custom car bodies: never block start-up on them (slow network / missing files keep the built-in bodies)
   await Promise.race([loadCmfCars().catch(() => {}), new Promise<void>((r) => setTimeout(r, 6000))]);
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const ui = document.getElementById('ui') as HTMLElement;
+  setSafeMode(safe);
+  if (safe) opts.quality = { ...opts.quality, bloom: false, shadows: false, pixelRatio: 1 };
   const game = new Game(canvas, ui, opts);
   setupTouch(game.input);
   (window as unknown as { __hd: Game }).__hd = game;
@@ -46,6 +51,17 @@ async function boot(): Promise<void> {
   }));
 }
 boot().catch((e) => {
+  if (!safe) { safe = true; console.warn('start-up failed, retrying in safe mode', e); void boot().catch((e2) => showFail('Failed to start: ' + (e2 instanceof Error ? (e2.stack || e2.message) : String(e2)))); return; }
   showFail('Failed to start: ' + (e instanceof Error ? (e.stack || e.message) : String(e)));
   console.error(e);
 });
+
+// a stuck start-up offers the safe mode (plain materials, no bloom/shadows)
+window.setTimeout(() => {
+  const sp = document.getElementById('splash');
+  if (!sp || (window as unknown as { __hd?: unknown }).__hd || document.getElementById('safeBtn')) return;
+  const a = document.createElement('a');
+  a.id = 'safeBtn'; a.href = '?safe=1'; a.textContent = 'Taking long? Start in safe mode';
+  a.style.cssText = 'position:absolute;left:50%;top:70%;transform:translateX(-50%);color:#19e6ff;font:14px sans-serif;padding:10px 16px;border:1px solid #19e6ff;border-radius:10px;text-decoration:none';
+  sp.appendChild(a);
+}, 12000);
