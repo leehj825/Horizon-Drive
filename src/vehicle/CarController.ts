@@ -305,7 +305,7 @@ export class CarController {
       } else if (this.offroad && this.speed > 10) {
         fx.spark(this.position.x - fx_ * 1.5, this.position.z - fz_ * 1.5, this.vx, this.vz, 1);
       }
-      if (this.damage > 0.45 && fx.smoke && Math.random() < this.damage * 0.5) fx.smoke(this.position.x + fx_ * 1.3, 1.0, this.position.z + fz_ * 1.3);
+      if (this.damage > 0.55 && fx.smoke && Math.random() < (this.damage - 0.5) * 0.45) fx.smoke(this.position.x + fx_ * 1.3, 1.0, this.position.z + fz_ * 1.3);
       if (wantsNitro || boosting) fx.flame(this.position.x - fx_ * 2.3, this.position.y + 0.55, this.position.z - fz_ * 2.3, -fx_ * 6, -fz_ * 6);
     }
     this.syncModel(dt, ctl);

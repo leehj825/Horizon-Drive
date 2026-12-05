@@ -17,6 +17,8 @@ export type TrafficSetting = 'off' | 'low' | 'normal' | 'high';
 export type Perk = 'sponsor' | 'racing' | 'safety';
 
 export interface Settings {
+  /** Developer test mode: every car and location open, plenty of credits (remove before release). */
+  testMode?: boolean;
   difficulty: Difficulty;
   /** Street traffic density in free races. */
   traffic: TrafficSetting;

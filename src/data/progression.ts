@@ -10,11 +10,11 @@ export type RaceMode = 'time_attack' | 'duel' | 'circuit' | 'elimination' | 'dri
 
 export function isBiomeUnlocked(save: SaveData, id: BiomeId): boolean {
   const gate = BIOME_PRESETS[id].unlockedBy;
-  return gate === null || save.locations[gate] >= 2;
+  return save.settings.testMode === true || gate === null || save.locations[gate] >= 2;
 }
 
 export function modeAvailable(save: SaveData, biome: BiomeId, mode: RaceMode): boolean {
-  if (mode === 'boss') return save.locations[biome] >= MAX_LOCATION_LEVEL;
+  if (mode === 'boss') return save.settings.testMode === true || save.locations[biome] >= MAX_LOCATION_LEVEL;
   if (mode === 'pink_slip') return pinkSlipPrize(save) !== null;
   return true;
 }
