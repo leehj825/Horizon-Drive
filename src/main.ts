@@ -17,6 +17,18 @@ if (q.get('bot') === '1') opts.autopilot = true;
 if (q.get('bloom') === '0') opts.quality = { ...opts.quality, bloom: false };
 if (q.get('shadows') === '0') opts.quality = { ...opts.quality, shadows: false };
 
+// surface any start-up failure on the loading splash instead of hanging silently
+const showFail = (m: string): void => {
+  const sp = document.getElementById('splash');
+  if (sp && !(window as unknown as { __hd?: unknown }).__hd) {
+    let n = document.getElementById('bootErr');
+    if (!n) { n = document.createElement('pre'); n.id = 'bootErr'; n.style.cssText = 'position:absolute;left:12px;right:12px;bottom:12px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap;max-height:40%;overflow:auto'; sp.appendChild(n); }
+    n.textContent += m + '\n';
+  }
+};
+window.addEventListener('error', (e) => showFail(String(e.message || e.error)));
+window.addEventListener('unhandledrejection', (e) => showFail(String((e.reason && e.reason.message) || e.reason)));
+
 async function boot(): Promise<void> {
   // custom car bodies: never block start-up on them (slow network / missing files keep the built-in bodies)
   await Promise.race([loadCmfCars().catch(() => {}), new Promise<void>((r) => setTimeout(r, 6000))]);
@@ -34,7 +46,6 @@ async function boot(): Promise<void> {
   }));
 }
 boot().catch((e) => {
-  const sp = document.getElementById('splash');
-  if (sp) sp.textContent = 'Failed to start: ' + (e instanceof Error ? e.message : String(e));
+  showFail('Failed to start: ' + (e instanceof Error ? (e.stack || e.message) : String(e)));
   console.error(e);
 });
