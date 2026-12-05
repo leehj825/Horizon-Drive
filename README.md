@@ -110,3 +110,5 @@ cd android && gradle assembleDebug   # app/build/outputs/apk/debug/*.apk
 **Handling & knacks.** Drifting is more physical: a sliding tyre scrubs speed, a real slide self-corrects unless held with throttle, handbrake or counter-steer. Near misses chain (×2, ×3…) for bigger nitro rewards, nitro/boost adds an edge-streak speed effect, and most cars have a knack (Drifter, Slipstreamer, Daredevil) shown in the garage.
 
 **Soundtrack.** Each location now has its own groove (driving four-on-the-floor, breakbeat, house, half-time), its own bass, harmony and lead timbre (pulse, pluck, bell) and a seeded 8-bar A/B melody, with kick-ducked sidechain pumping. Baked wheel toe in the car models is straightened at load, so front wheels start pointing straight ahead.
+
+**More to play.** Dawn/sunset/storm-front conditions (a rain front rolls in mid-race), Checkpoint Rush and Taxi Run modes, daily missions, per-car damage, two more upgrades (Lightweight, NOS), a safe mode (`?safe=1`, also offered when start-up stalls), background loading of the car models, and a new launcher/web icon.
