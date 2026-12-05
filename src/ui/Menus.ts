@@ -39,7 +39,7 @@ export interface ResultsData {
 }
 
 export interface RaceExtra {
-  weather?: 'default' | 'rain' | 'fog' | 'night';
+  weather?: 'default' | 'rain' | 'fog' | 'night' | 'dawn' | 'sunset';
   reverse?: boolean;
   routeSeed?: number;
 }
@@ -270,7 +270,7 @@ export class Menus {
       <div class="meta">${this.t('ui.par')} ${fmtTime(p.parTime)}${ghost ? ' · ' + ghost : ''}${rec.length ? `<br><span class="rec">★ ${this.t('ui.recommended')}: ${rec.join(', ')}</span>` : ''}</div>
       <h3>${this.t('ui.traffic')}</h3><div class="seg">${(['off', 'low', 'normal', 'high'] as const).map((tv) => `<button class="btn sm ${d.settings.traffic === tv ? 'sel' : ''}" data-act="setTraffic" data-arg="${tv}">${this.t('ui.traffic' + tv[0].toUpperCase() + tv.slice(1))}</button>`).join('')}</div>
       <h3>${this.t('ui.conditions')}</h3>
-      <div class="seg">${(['default', 'rain', 'fog', 'night'] as const).map((c) => `<button class="btn sm ${this.cond === c ? 'sel' : ''}" data-act="cond" data-arg="${c}">${this.t('ui.cond_' + c)}</button>`).join('')}
+      <div class="seg">${(['default', 'dawn', 'sunset', 'rain', 'fog', 'night'] as const).map((c) => `<button class="btn sm ${this.cond === c ? 'sel' : ''}" data-act="cond" data-arg="${c}">${this.t('ui.cond_' + c)}</button>`).join('')}
         <button class="btn sm ${this.reverse ? 'sel' : ''}" data-act="toggleReverse">↺ ${this.t('ui.reverse')}</button>
         ${p.route ? `<button class="btn sm ${this.random ? 'sel' : ''}" data-act="toggleRandom">🎲 ${this.t('ui.randomStreet')}</button>` : ''}</div>
       ${this.random && p.route ? `<p class="hint">${this.t('ui.randomHint')}</p>` : ''}
