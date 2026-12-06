@@ -4,9 +4,13 @@ import type { CarController } from '../vehicle/CarController';
 
 export const TAXI_RIDES = 4;
 
+/** Passenger types: rush = tight time, big tip; calm = hates drifting; vip = long ride, big fare. */
+export type Passenger = 'normal' | 'rush' | 'calm' | 'vip';
+const ORDER: Passenger[] = ['normal', 'rush', 'calm', 'vip'];
+
 export interface ExtraEvents {
   onCheckpoint?: (bonusSec: number, count: number) => void;
-  onRide?: (kind: 'picked' | 'done' | 'late', fare: number) => void;
+  onRide?: (kind: 'picked' | 'done' | 'late', fare: number, passenger: Passenger) => void;
 }
 
 /** Rules, state and world markers for the Checkpoint Rush and Taxi Run modes. */
@@ -28,6 +32,9 @@ export class ExtraModes {
   private avgV: number;
   private rideTime = 1;
   private dmg0 = 0;
+  /** Passenger of the current ride. */
+  passenger: Passenger = 'normal';
+  private driftSecs = 0;
   private marker: THREE.Object3D;
   private parts: THREE.Material[] = [];
 
@@ -120,9 +127,10 @@ export class ExtraModes {
     this.marker.scale.set(pulse, 1, pulse);
     if (this.phase === 'drop') {
       this.timeLeft -= dt;
+      if (car.drifting) this.driftSecs += dt;
       if (this.timeLeft <= 0) {
         this.ridesLate++;
-        this.ev.onRide?.('late', 0);
+        this.ev.onRide?.('late', 0, this.passenger);
         this.nextPickup(Math.max(car.progress, this.target) + 200);
         return null;
       }
@@ -134,18 +142,23 @@ export class ExtraModes {
       if (this.phase === 'pickup') {
         this.phase = 'drop';
         this.dmg0 = car.damage;
-        this.rideTime = this.dropDist / this.avgV * 1.3 + 6;
+        this.passenger = ORDER[(this.ridesDone + this.ridesLate + Math.floor(this.world.preset.trackShape.seed)) % 4];
+        this.driftSecs = 0;
+        const dist = this.dropDist * (this.passenger === 'vip' ? 1.3 : 1);
+        if (this.passenger === 'vip') this.target += this.dropDist * 0.3;
+        this.rideTime = (dist / this.avgV * 1.3 + 6) * (this.passenger === 'rush' ? 0.75 : 1);
         this.timeLeft = this.rideTime; this.timeMax = this.rideTime;
         this.target += this.dropDist;
         this.buildBeacon(0xffc928);
         this.place();
-        this.ev.onRide?.('picked', 0);
+        this.ev.onRide?.('picked', 0, this.passenger);
       } else {
-        const comfort = Math.max(0.4, 1 - 4 * Math.max(0, car.damage - this.dmg0));
-        const fare = Math.round((120 + 380 * Math.max(0, this.timeLeft / this.rideTime)) * comfort);
+        const comfort = Math.max(0.4, 1 - 4 * Math.max(0, car.damage - this.dmg0)) * (this.passenger === 'calm' ? Math.max(0.4, 1 - 0.1 * this.driftSecs) : 1);
+        const mul = this.passenger === 'rush' ? 1.5 : this.passenger === 'vip' ? 1.4 : 1;
+        const fare = Math.round((120 + 380 * Math.max(0, this.timeLeft / this.rideTime)) * comfort * mul);
         this.fares += fare;
         this.ridesDone++;
-        this.ev.onRide?.('done', fare);
+        this.ev.onRide?.('done', fare, this.passenger);
         this.nextPickup(this.target + 200);
       }
     }

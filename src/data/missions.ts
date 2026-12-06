@@ -68,3 +68,27 @@ export function claimMission(save: { missions?: MissionsSave; credits: number },
   save.credits += m.reward;
   return m.reward;
 }
+
+/** Login streak: counts consecutive days; the bonus can be claimed once a day. */
+export interface LoginSave { date: string; streak: number; claimed: boolean }
+export const loginReward = (streak: number): number => 100 + 50 * (Math.min(7, Math.max(1, streak)) - 1);
+
+export function ensureLogin(save: { login?: LoginSave }): LoginSave {
+  const today = todayStr();
+  const l = save.login;
+  if (!l) save.login = { date: today, streak: 1, claimed: false };
+  else if (l.date !== today) {
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    save.login = { date: today, streak: l.date === todayStr(y) ? l.streak + 1 : 1, claimed: false };
+  }
+  return save.login!;
+}
+
+export function claimLogin(save: { login?: LoginSave; credits: number }): number {
+  const l = ensureLogin(save);
+  if (l.claimed) return 0;
+  l.claimed = true;
+  const r = loginReward(l.streak);
+  save.credits += r;
+  return r;
+}

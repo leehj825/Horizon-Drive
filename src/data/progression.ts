@@ -10,11 +10,11 @@ export type RaceMode = 'time_attack' | 'duel' | 'circuit' | 'elimination' | 'dri
 
 export function isBiomeUnlocked(save: SaveData, id: BiomeId): boolean {
   const gate = BIOME_PRESETS[id].unlockedBy;
-  return save.settings.testMode === true || gate === null || save.locations[gate] >= 2;
+  return save.settings.testMode === true /* TEST-MODE */ || gate === null || save.locations[gate] >= 2;
 }
 
 export function modeAvailable(save: SaveData, biome: BiomeId, mode: RaceMode): boolean {
-  if (mode === 'boss') return save.settings.testMode === true || save.locations[biome] >= MAX_LOCATION_LEVEL;
+  if (mode === 'boss') return save.settings.testMode === true /* TEST-MODE */ || save.locations[biome] >= MAX_LOCATION_LEVEL;
   if (mode === 'pink_slip') return pinkSlipPrize(save) !== null;
   return true;
 }
@@ -76,6 +76,9 @@ export function pinkSlipPrize(save: SaveData): { car: CarId; stake: number } | n
   return null;
 }
 
+/** Harder conditions pay more. */
+export const WEATHER_PAY: Record<string, number> = { default: 1, dawn: 1.05, sunset: 1.05, fog: 1.1, night: 1.15, rain: 1.15, storm: 1.2 };
+
 /** Street traffic options: density multiplier and payout multiplier. */
 export const TRAFFIC: Record<TrafficSetting, { mul: number; pay: number }> = {
   off: { mul: 0, pay: 0.8 },
@@ -94,6 +97,8 @@ export interface RaceStats {
   /** Checkpoints reached (Checkpoint Rush) and fares earned (Taxi Run). */
   checkpoints?: number;
   fares?: number;
+  /** Race conditions (clear, rain, night...). */
+  weather?: string;
   /** Bomb exploded / cargo destroyed. */
   failed?: boolean;
   stake?: number;
@@ -169,7 +174,7 @@ export function computePayout(save: SaveData, r: RaceStats): Payout {
   if (r.nearMisses > 0) lines.push({ key: 'payNearMiss', value: Math.min(25, r.nearMisses) * 10 });
   if (r.smashes > 0) lines.push({ key: 'paySmash', value: Math.min(40, r.smashes) * 2 });
   const base = lines.reduce((s, l) => s + l.value, 0);
-  const multiplier = payoutMultiplier(level) * DIFFICULTY[r.difficulty ?? 'normal'].pay * TRAFFIC[r.traffic ?? 'normal'].pay * (perkFor(save, r.biome) === 'sponsor' ? 1.2 : 1);
+  const multiplier = payoutMultiplier(level) * DIFFICULTY[r.difficulty ?? 'normal'].pay * TRAFFIC[r.traffic ?? 'normal'].pay * (perkFor(save, r.biome) === 'sponsor' ? 1.2 : 1) * (WEATHER_PAY[r.weather ?? 'default'] ?? 1);
   let credits = Math.round(base * multiplier);
   let techParts = 0;
   let firstBoss = false;
@@ -312,6 +317,9 @@ export function recordStats(save: SaveData, r: RaceStats, creditsEarned: number)
   st.wrecks += r.wrecks ?? 0;
   st.gates += r.gates ?? 0;
   st.earned += creditsEarned;
+  st.cps = (st.cps ?? 0) + (r.checkpoints ?? 0);
+  st.fares = (st.fares ?? 0) + (r.fares ?? 0);
+  if (r.position === 1 && !r.failed && r.weather && r.weather !== 'default') st.weatherWins = (st.weatherWins ?? 0) + 1;
 }
 
 /** Today's daily challenge, picked among the biomes this player has unlocked. */

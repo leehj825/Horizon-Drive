@@ -10,7 +10,7 @@ export interface Achievement {
   progress: (s: SaveData) => [number, number];
 }
 
-const stat = (key: keyof SaveData['stats'], target: number) => (s: SaveData): [number, number] => [Math.min(s.stats[key], target), target];
+const stat = (key: keyof SaveData['stats'], target: number) => (s: SaveData): [number, number] => [Math.min(s.stats[key] ?? 0, target), target];
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'firstWin', reward: 200, progress: stat('wins', 1) },
@@ -26,6 +26,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'cityMaster', reward: 2000, progress: (s) => [Math.min(1, BIOME_ORDER.filter((b) => s.locations[b] >= MAX_LOCATION_LEVEL).length), 1] },
   { id: 'champion', reward: 1500, progress: stat('champsWon', 1) },
   { id: 'goldRush', reward: 1200, progress: (s) => [Math.min(3, Object.values(s.medals).filter((m) => m === 3).length), 3] },
+  { id: 'cpRunner', reward: 600, progress: stat('cps', 25) },
+  { id: 'taxiDriver', reward: 600, progress: stat('fares', 3000) },
+  { id: 'stormChaser', reward: 700, progress: stat('weatherWins', 5) },
+  { id: 'loyal', reward: 800, progress: (s) => [Math.min(s.login?.streak ?? 0, 7), 7] },
   { id: 'dailyHabit', reward: 700, progress: (s) => [Math.min(s.dailyStreak, 3), 3] },
 ];
 

@@ -1,9 +1,9 @@
 import { BIOME_ORDER, BIOME_PRESETS, type BiomeId } from '../data/biomes';
 import { EQUIPMENT_LIST, SLOTS, type EquipmentId, type SlotId } from '../data/equipment';
-import { CAR_IDS, CARS, PAINTS, type CarId } from '../data/cars';
+import { CAR_IDS, CARS, GLOW_COLORS, PAINTS, type CarId } from '../data/cars';
 import { DRIFT_MEDALS, pinkSlipPrize } from '../data/progression';
-import { claimMission, ensureMissions, type MissionKind } from '../data/missions';
-import { buyCar, buyEquipment, buyUpgrade, carSetup, selectCar, isBiomeUnlocked, modeAvailable, toggleEquip, upgradeLocation, type Payout, type RaceMode } from '../data/progression';
+import { claimLogin, claimMission, ensureLogin, ensureMissions, loginReward, type MissionKind } from '../data/missions';
+import { WEATHER_PAY, buyCar, buyEquipment, buyUpgrade, carSetup, selectCar, isBiomeUnlocked, modeAvailable, toggleEquip, upgradeLocation, type Payout, type RaceMode } from '../data/progression';
 import type { SaveState } from '../data/saveState';
 import { MAX_LOCATION_LEVEL, MAX_UPGRADE, UPGRADE_IDS, locationCost, payoutMultiplier, upgradeCost, type UpgradeId } from '../data/upgrades';
 import type { I18n } from '../i18n/i18n';
@@ -150,8 +150,10 @@ export class Menus {
       case 'startChamp': this.host.startChampionship(arg); return;
       case 'resetChamp': if (confirm(this.t('ui.resetConfirm'))) { delete d.champs[arg]; save.save(); } return;
       case 'startDaily': this.host.startDaily(); return;
+      case 'claimLogin': { if (claimLogin(d)) { sfx.buy(); save.save(); this.render(); } return; }
+      case 'glow': d.glow = Number(arg); sfx.click(); save.save(); this.host.refreshCar(); this.render(); return;
       case 'claimMission': { const got = claimMission(d, Number(arg)); if (got) { sfx.buy(); save.save(); this.render(); } return; }
-      case 'testMode': {
+      case 'testMode': { // TEST-MODE
         d.settings.testMode = !d.settings.testMode;
         if (d.settings.testMode) { d.carsOwned = [...CAR_IDS]; d.credits = Math.max(d.credits, 500000); d.damage = 0; d.damages = {}; }
         sfx.click(); save.save(); this.host.refreshCar(); this.render(); return;
@@ -213,7 +215,9 @@ export class Menus {
       const btn = m.claimed ? `<span class="chip">✓</span>` : `<button class="btn sm ${done ? 'primary' : ''}" data-act="claimMission" data-arg="${i}" ${done ? '' : 'disabled'}>+${m.reward}</button>`;
       return `<div class="mission ${m.claimed ? 'done' : ''}"><span>${this.t('missions.' + m.kind as `missions.${MissionKind}`, { n: m.target })}</span><div class="bar"><i style="width:${Math.round(100 * m.progress / m.target)}%"></i></div><small>${Math.round(m.progress)}/${m.target}</small>${btn}</div>`;
     }).join('');
-    return `<div class="missions"><h4>${this.t('ui.missions')}</h4>${rows}</div>`;
+    const lg = ensureLogin(d);
+    const loginRow = `<div class="mission"><span>${this.t('ui.loginBonus', { n: lg.streak })}</span><div class="bar"><i style="width:${Math.round(100 * Math.min(7, lg.streak) / 7)}%"></i></div><small>${Math.min(7, lg.streak)}/7</small>${lg.claimed ? '<span class="chip">✓</span>' : `<button class="btn sm primary" data-act="claimLogin">+${loginReward(lg.streak)}</button>`}</div>`;
+    return `<div class="missions"><h4>${this.t('ui.missions')}</h4>${loginRow}${rows}</div>`;
   }
 
   // ---- main ----
@@ -284,7 +288,7 @@ export class Menus {
       <div class="meta">${this.t('ui.par')} ${fmtTime(p.parTime)}${ghost ? ' · ' + ghost : ''}${rec.length ? `<br><span class="rec">★ ${this.t('ui.recommended')}: ${rec.join(', ')}</span>` : ''}</div>
       <h3>${this.t('ui.traffic')}</h3><div class="seg">${(['off', 'low', 'normal', 'high'] as const).map((tv) => `<button class="btn sm ${d.settings.traffic === tv ? 'sel' : ''}" data-act="setTraffic" data-arg="${tv}">${this.t('ui.traffic' + tv[0].toUpperCase() + tv.slice(1))}</button>`).join('')}</div>
       <h3>${this.t('ui.conditions')}</h3>
-      <div class="seg">${(['default', 'dawn', 'sunset', 'storm', 'rain', 'fog', 'night'] as const).map((c) => `<button class="btn sm ${this.cond === c ? 'sel' : ''}" data-act="cond" data-arg="${c}">${this.t('ui.cond_' + c)}</button>`).join('')}
+      <div class="seg">${(['default', 'dawn', 'sunset', 'storm', 'rain', 'fog', 'night'] as const).map((c) => `<button class="btn sm ${this.cond === c ? 'sel' : ''}" data-act="cond" data-arg="${c}">${this.t('ui.cond_' + c)}${WEATHER_PAY[c] > 1 ? ` +${Math.round((WEATHER_PAY[c] - 1) * 100)}%` : ''}</button>`).join('')}
         <button class="btn sm ${this.reverse ? 'sel' : ''}" data-act="toggleReverse">↺ ${this.t('ui.reverse')}</button>
         ${p.route ? `<button class="btn sm ${this.random ? 'sel' : ''}" data-act="toggleRandom">🎲 ${this.t('ui.randomStreet')}</button>` : ''}</div>
       ${this.random && p.route ? `<p class="hint">${this.t('ui.randomHint')}</p>` : ''}
@@ -342,7 +346,7 @@ export class Menus {
       <h3>${this.t('ui.difficulty')}</h3>${seg('setDiff', st.difficulty, [['easy', this.t('ui.easy')], ['normal', this.t('ui.normal')], ['hard', this.t('ui.hard')]])}<p class="hint">${this.t('ui.diffHint')}</p>
       <h3>${this.t('ui.traffic')}</h3>${seg('setTraffic', st.traffic, [['off', this.t('ui.trafficOff')], ['low', this.t('ui.trafficLow')], ['normal', this.t('ui.trafficNormal')], ['high', this.t('ui.trafficHigh')]])}<p class="hint">${this.t('ui.trafficHint')}</p>
       <h3>${this.t('ui.graphics')}</h3>${seg('setQuality', st.quality, [['auto', this.t('ui.auto')], ['high', this.t('ui.high')], ['low', this.t('ui.low')]])}
-      <h3>${this.t('ui.testMode')}</h3><div class="seg"><button class="btn sm ${st.testMode ? 'sel' : ''}" data-act="testMode">${st.testMode ? 'ON' : 'OFF'}</button></div><p class="hint">${this.t('ui.testModeHint')}</p>
+      <!-- TEST-MODE --><h3>${this.t('ui.testMode')}</h3><div class="seg"><button class="btn sm ${st.testMode ? 'sel' : ''}" data-act="testMode">${st.testMode ? 'ON' : 'OFF'}</button></div><p class="hint">${this.t('ui.testModeHint')}</p>
       <h3>${this.t('ui.settings')}</h3>
       ${range('steer', this.t('ui.steerSens'), 0.5, 1.6, 0.05)}${range('fov', this.t('ui.fovSet'), -10, 14, 1)}${range('shake', this.t('ui.camShake'), 0, 1.5, 0.1)}${range('volume', this.t('ui.volume'), 0, 1, 0.05)}${range('touchScale', this.t('ui.touchSize'), 0.7, 1.4, 0.05)}
     </div>`;
@@ -407,6 +411,7 @@ export class Menus {
         <label class="set"><span>${this.t('ui.gear')}<small>${this.t('ui.gearHint')}</small></span><input type="range" min="-1" max="1" step="0.1" value="${d.tune.gear}" data-tune="gear"><b data-val="gear">${d.tune.gear > 0 ? '+' : ''}${Math.round(d.tune.gear * 100)}%</b></label>
         <label class="set"><span>${this.t('ui.aero')}<small>${this.t('ui.aeroHint')}</small></span><input type="range" min="-1" max="1" step="0.1" value="${d.tune.aero}" data-tune="aero"><b data-val="aero">${d.tune.aero > 0 ? '+' : ''}${Math.round(d.tune.aero * 100)}%</b></label></div>
       <div class="paints"><span>${this.t('ui.paint')}</span>${swatches}</div>
+      <div class="paints"><span>${this.t('ui.glow')}</span><button class="btn sm ${(d.glow ?? -1) === -1 ? 'sel' : ''}" data-act="glow" data-arg="-1">${this.t('ui.glowAuto')}</button><button class="btn sm ${d.glow === -2 ? 'sel' : ''}" data-act="glow" data-arg="-2">${this.t('ui.glowOff')}</button>${GLOW_COLORS.map((c, i) => `<button class="swatch ${d.glow === i ? 'on' : ''}" data-act="glow" data-arg="${i}" style="background:#${c.toString(16).padStart(6, '0')}" aria-label="glow ${i + 1}"></button>`).join('')}</div>
       <div class="statbar"><span>${kmh} ${this.t('ui.kmh')}</span><span>ACC ${stats.accel.toFixed(0)}</span><span>GRIP ${stats.grip.toFixed(1)}</span><span>NOS ×${(stats.nitroRate * mods.nitroDurationMul).toFixed(2)}</span></div>
       <div class="cols"><div><h3>${this.t('ui.vehicleUpgrades')}</h3>${rows}</div><div><h3>${this.t('ui.modular')}</h3>${eq}</div></div>
     </div>`;

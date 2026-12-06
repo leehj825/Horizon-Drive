@@ -46,6 +46,8 @@ export interface ChampProgress {
 export interface Stats {
   races: number; wins: number; nearMisses: number; perfectDrifts: number; smashes: number;
   wrecks: number; gates: number; coins: number; dailies: number; champsWon: number; earned: number;
+  /** Checkpoints reached, taxi fares earned, races won in bad weather / at odd hours. */
+  cps?: number; fares?: number; weatherWins?: number;
 }
 
 export interface SaveData {
@@ -78,6 +80,10 @@ export interface SaveData {
   lastDailyDate: string;
   stats: Stats;
   achievements: string[];
+  /** Login streak: last login date, consecutive days, and whether today's bonus was claimed. */
+  login?: { date: string; streak: number; claimed: boolean };
+  /** Underglow colour index (-1 = automatic at night, -2 = off). */
+  glow?: number;
   /** Today's daily missions (regenerated when the date changes). */
   missions?: MissionsSave;
   /** Persistent damage 0..1 of the selected car (repair in the garage). */

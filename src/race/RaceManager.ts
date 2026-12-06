@@ -53,7 +53,7 @@ export interface RaceEvents {
   /** The run failed (bomb exploded, cargo destroyed). */
   onFail?: (reason: 'bomb' | 'cargo' | 'time') => void;
   onCheckpoint?: (bonusSec: number, count: number) => void;
-  onRide?: (kind: 'picked' | 'done' | 'late', fare: number) => void;
+  onRide?: (kind: 'picked' | 'done' | 'late', fare: number, passenger: 'normal' | 'rush' | 'calm' | 'vip') => void;
   onTrainWarning?: () => void;
   onTrainHit?: (car: CarController, speed: number) => void;
 }
@@ -162,7 +162,7 @@ export class RaceManager {
     if (mode === 'time_attack' && savedGhost) {
       this.ghost = new GhostPlayer(savedGhost, scene);
     }
-    if (mode === 'checkpoint' || mode === 'taxi') this.extra = new ExtraModes(w, mode, playerCar, scene, { onCheckpoint: (b, n) => this.events.onCheckpoint?.(b, n), onRide: (k, f) => this.events.onRide?.(k, f) });
+    if (mode === 'checkpoint' || mode === 'taxi') this.extra = new ExtraModes(w, mode, playerCar, scene, { onCheckpoint: (b, n) => this.events.onCheckpoint?.(b, n), onRide: (k, f, p) => this.events.onRide?.(k, f, p) });
     this.recorder.reset();
   }
 
