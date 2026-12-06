@@ -3,11 +3,13 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { onCarLoaded } from './vehicle/cmfCar';
 import { Music } from './audio/Music';
 import { Synth } from './audio/Synth';
 import { CameraRig } from './camera/CameraRig';
 import { BIOME_PRESETS, type BiomeId } from './data/biomes';
-import { CARS, PAINTS, type CarId } from './data/cars';
+import { CARS, PAINTS, type CarId, GLOW_COLORS } from './data/cars';
+import { updateMissions } from './data/missions';
 import { checkAchievements } from './data/achievements';
 import { champById, champProgress, claimDaily, recordChampRound, type DailyChallenge } from './data/challenges';
 import { applyPayout, awardMedal, carSetup, perkFor, TRAFFIC, computePayout, DIFFICULTY, isBiomeUnlocked, pinkSlipPrize, recordStats, todaysChallenge, type RaceMode } from './data/progression';
@@ -127,6 +129,10 @@ export class Game implements MenuHost {
     document.documentElement.lang = this.i18n.lang;
 
     this.buildPlayerModel();
+    onCarLoaded((shape) => {
+      if (CARS[this.save.data.car].shape !== shape) return;
+      if (this.state === 'menu') this.buildPlayerModel(); else this.modelKey = ''; // rebuilt at the next launch
+    });
     this.levelOverride = opts.level ?? null;
     if (opts.autopilot) { this.autopilot = new AIDriver(0.97, 0); this.autopilot.avoid = 'swerve'; }
 
@@ -195,8 +201,10 @@ export class Game implements MenuHost {
       this.carEnvRT = buildCarEnv(this.renderer, { sky: pr.skyColor, horizon: pr.horizonColor, ground: pr.groundColor, accent: pr.fxColor, sun: pr.sunLight.color, night });
       setCarEnvMap(this.carEnvRT.texture);
       setRoadWetness(this.carEnvRT.texture, this.world.wetness);
+      this.lastWet = 0;
       old?.dispose();
-      this.playerModel.setUnderglow?.(night);
+      this.night = night;
+      this.applyGlow();
     }
     const { stats, mods } = carSetup(this.save.data);
     this.player = new CarController(this.world.track, stats, mods, this.playerModel, {});
@@ -388,10 +396,18 @@ export class Game implements MenuHost {
     if (old) { old.root.removeFromParent(); old.dispose(); }
     if (this.player) this.player.model = this.playerModel;
     if (this.headlight) this.setHeadlights(true);
+    this.applyGlow();
+  }
+
+  /** Underglow: automatic at night, or the colour picked in the garage (or off). */
+  private applyGlow(): void {
+    const gl = this.save.data.glow ?? -1;
+    this.playerModel.setUnderglow?.(gl === -1 ? this.night : gl !== -2, gl >= 0 ? GLOW_COLORS[gl] : undefined);
   }
 
   refreshCar(): void {
     const d = this.save.data;
+    this.applyGlow();
     if (this.modelKey !== `${d.car}:${d.paint}`) this.buildPlayerModel();
     const { stats, mods } = carSetup(d);
     this.player.stats = stats; this.player.mods = mods;
@@ -444,7 +460,7 @@ export class Game implements MenuHost {
       duel: [(0.85 + (lv - 1) * 0.014) * adj],
       circuit: trio,
       elimination: trio,
-      drift_trial: [], speed_run: [], delivery: [],
+      drift_trial: [], speed_run: [], delivery: [], checkpoint: [], taxi: [],
       pink_slip: [(0.95 + (lv - 1) * 0.014) * adj],
       boss: [1.1 * adj],
     };
@@ -496,10 +512,12 @@ export class Game implements MenuHost {
       },
       onFail: (reason) => {
         this.rig.shake(1.2); this.sfx.wall(30);
-        this.hud.center(this.i18n.t(reason === 'bomb' ? 'ui.bombBlew' : 'ui.cargoLost'), 1.8, 'crash');
+        this.hud.center(this.i18n.t(reason === 'bomb' ? 'ui.bombBlew' : reason === 'time' ? 'ui.timeUp' : 'ui.cargoLost'), 1.8, 'crash');
         const p = this.player.position;
-        for (let i = 0; i < 60; i++) world.particles.emit(p.x, 1, p.z, (Math.random() - 0.5) * 22, 2 + Math.random() * 12, (Math.random() - 0.5) * 22, i % 2 ? 0xff7a1a : 0xffe08a, 1.6, 0.9, 12);
+        if (reason !== 'time') for (let i = 0; i < 60; i++) world.particles.emit(p.x, 1, p.z, (Math.random() - 0.5) * 22, 2 + Math.random() * 12, (Math.random() - 0.5) * 22, i % 2 ? 0xff7a1a : 0xffe08a, 1.6, 0.9, 12);
       },
+      onCheckpoint: (b, n) => { this.hud.toast(this.i18n.t('ui.checkpoint', { s: Math.round(b), n }), 'cyan', 1300); this.sfx.coin(); },
+      onRide: (k, f, ps) => { this.hud.toast(k === 'picked' ? this.i18n.t('ui.ridePicked') + ' (' + this.i18n.t('ui.pax_' + ps) + ')' : k === 'done' ? this.i18n.t('ui.rideDone', { f }) : this.i18n.t('ui.rideLate'), k === 'late' ? 'gold' : 'cyan', 1600); this.sfx.coin(); },
       onCollide: (s, bumper) => { this.rig.shake(Math.min(0.5, s * 0.04)); this.sfx.wall(s * 0.6); if (bumper) this.hud.toast('💥', 'cyan', 600); },
       onCrash: (s) => {
         this.rig.shake(1.0);
@@ -567,13 +585,14 @@ export class Game implements MenuHost {
       coins: this.coinsCollected, gates: this.gatesPassed,
       nearMisses: r.nearMisses, smashes: this.smashCount,
       difficulty: d.settings.difficulty, traffic: this.trafficSetting, wrecks: this.wreckCount,
-      noRecords: this.special, score: this.player.driftScore, integrity: r.cargo, failed: r.failed, stake: this.slip?.stake, prizeCar: this.slip?.car ?? null,
+      noRecords: this.special, score: this.player.driftScore, integrity: r.cargo, failed: r.failed, checkpoints: r.extra?.checkpoints, fares: r.extra?.fares, weather: this.world?.opts.weather ?? 'default', stake: this.slip?.stake, prizeCar: this.slip?.car ?? null,
     };
     const prevBest = mode === 'drift_trial' ? d.bestScores[`${biome}:${mode}`] : d.bestTimes[`${biome}:${mode}`];
     d.damage = this.player.damage;
     const payout = computePayout(d, stats);
     applyPayout(d, stats, payout);
     recordStats(d, stats, payout.credits);
+    updateMissions(d, { ...stats, failed: r.failed });
     const newBest = this.special ? false : mode === 'drift_trial' ? this.player.driftScore > (prevBest ?? 0) : (mode === 'time_attack' || (rank === 1 && !r.failed)) && (prevBest === undefined || time < prevBest);
     if (r.bestLapGhost && !this.special) {
       const old = d.ghosts[biome];
@@ -602,6 +621,8 @@ export class Game implements MenuHost {
     };
   }
   private pendingResults: ResultsData | null = null;
+  private lastWet = 0;
+  private night = false;
 
   // ---------- loop ----------
   private frame(now: number): void {
@@ -611,7 +632,19 @@ export class Game implements MenuHost {
     this.tick(dt);
   }
 
+  /** Passing-storm condition: a rain front rolls in 25-45 s into the race (darker sky, wet and slipperier road). */
+  private updateStorm(): void {
+    if (this.world?.opts.weather !== 'storm' || !this.race) return;
+    const world = this.world;
+    const f = this.race.phase === 'countdown' ? 0 : Math.max(0, Math.min(1, (this.race.time - 25) / 20));
+    const sm = f * f * (3 - 2 * f);
+    world.setStorm(sm);
+    for (const r of this.race.racers) r.car.roadGripMul = world.gripMul;
+    if (Math.abs(sm - this.lastWet) > 0.05) { this.lastWet = sm; setRoadWetness(this.carEnvRT?.texture ?? null, sm); }
+  }
+
   private renderOnly(dt: number): void {
+    this.updateStorm();
     this.world!.update(dt, this.time, this.player.position, this.camera.position);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
@@ -657,6 +690,7 @@ export class Game implements MenuHost {
     }
 
     const focus = this.state === 'menu' ? this.playerModel.root.position : this.player.position;
+    this.updateStorm();
     world.update(dt, this.time, focus, this.camera.position);
     if (this.state === 'race' || this.state === 'paused') this.audioTick();
     else this.sfx.engine(0, 0, false, 0, false);
@@ -780,6 +814,8 @@ export class Game implements MenuHost {
     let extra2: string | null = null;
     if (race.mode === 'drift_trial') { const left = Math.max(0, DRIFT_TRIAL_TIME - race.time); extra = { label: `${t('ui.timeLeft')} ${Math.ceil(left)}s`, frac: left / DRIFT_TRIAL_TIME, kind: left < 15 ? 'warn' : '' }; extra2 = `${t('ui.scoreL')} ${Math.round(p.driftScore)}`; }
     else if (race.mode === 'speed_run') { const thr = race.bombSpeed(); extra = { label: t('ui.bombLabel', { v: Math.round(thr * 3.6) }), frac: race.bomb, kind: race.bomb < 0.35 ? 'warn' : 'good' }; }
+    else if (race.mode === 'checkpoint' && race.extra) { const e = race.extra; extra = { label: `${t('ui.timeLeft')} ${Math.max(0, Math.ceil(e.timeLeft))}s`, frac: e.timeLeft / e.timeMax, kind: e.timeLeft < 8 ? 'warn' : 'good' }; extra2 = `${t('ui.cpLabel')} ${e.checkpoints}`; }
+    else if (race.mode === 'taxi' && race.extra) { const e = race.extra; extra = { label: e.phase === 'pickup' ? t('ui.taxiPick', { n: Math.min(4, e.ridesDone + e.ridesLate + 1) }) : t('ui.taxiDrop', { s: Math.max(0, Math.ceil(e.timeLeft)) }), frac: e.phase === 'pickup' ? 1 : e.timeLeft / e.timeMax, kind: e.phase === 'drop' && e.timeLeft < 8 ? 'warn' : 'gold' }; extra2 = `${t('ui.fareLabel')} ${e.fares}`; }
     else if (race.mode === 'delivery') extra = { label: t('ui.cargoLabel', { p: Math.round(race.cargo * 100) }), frac: race.cargo, kind: race.cargo < 0.4 ? 'warn' : 'gold' };
     else if (race.mode === 'elimination') extra2 = t('ui.elimLeft', { n: race.racers.filter((x) => !x.eliminated).length });
     this.hud.update({

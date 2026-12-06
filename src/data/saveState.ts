@@ -1,3 +1,4 @@
+import type { MissionsSave } from './missions';
 import { BIOME_ORDER, type BiomeId } from './biomes';
 import type { CarId } from './cars';
 import type { EquipmentId, Loadout } from './equipment';
@@ -45,6 +46,8 @@ export interface ChampProgress {
 export interface Stats {
   races: number; wins: number; nearMisses: number; perfectDrifts: number; smashes: number;
   wrecks: number; gates: number; coins: number; dailies: number; champsWon: number; earned: number;
+  /** Checkpoints reached, taxi fares earned, races won in bad weather / at odd hours. */
+  cps?: number; fares?: number; weatherWins?: number;
 }
 
 export interface SaveData {
@@ -77,8 +80,16 @@ export interface SaveData {
   lastDailyDate: string;
   stats: Stats;
   achievements: string[];
-  /** Persistent car damage 0..1 (repair in the garage). */
+  /** Login streak: last login date, consecutive days, and whether today's bonus was claimed. */
+  login?: { date: string; streak: number; claimed: boolean };
+  /** Underglow colour index (-1 = automatic at night, -2 = off). */
+  glow?: number;
+  /** Today's daily missions (regenerated when the date changes). */
+  missions?: MissionsSave;
+  /** Persistent damage 0..1 of the selected car (repair in the garage). */
   damage: number;
+  /** Damage of the cars that are parked in the garage. */
+  damages?: Partial<Record<CarId, number>>;
   /** Location focus perks (unlocked at Lv.3). */
   perks: Partial<Record<BiomeId, Perk>>;
   /** Passive track income is collected from this time (ms since epoch). */

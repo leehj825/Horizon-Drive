@@ -1,7 +1,7 @@
 import type { BiomeId } from './biomes';
 
-export type UpgradeId = 'engine' | 'turbo' | 'tires' | 'chassis';
-export const UPGRADE_IDS: UpgradeId[] = ['engine', 'turbo', 'tires', 'chassis'];
+export type UpgradeId = 'engine' | 'turbo' | 'tires' | 'chassis' | 'weight' | 'nos';
+export const UPGRADE_IDS: UpgradeId[] = ['engine', 'turbo', 'tires', 'chassis', 'weight', 'nos'];
 export const MAX_UPGRADE = 5;
 
 /** Credits needed to buy level (current + 1). */
@@ -37,10 +37,10 @@ export type UpgradeLevels = Record<UpgradeId, number>;
 
 export function tunedStats(up: UpgradeLevels): VehicleStats {
   return {
-    maxSpeed: BASE_STATS.maxSpeed * (1 + 0.035 * up.engine),
-    accel: BASE_STATS.accel * (1 + 0.05 * up.turbo),
-    grip: BASE_STATS.grip * (1 + 0.04 * up.tires),
-    nitroRate: 1 + 0.12 * up.turbo,
+    maxSpeed: BASE_STATS.maxSpeed * (1 + 0.035 * up.engine + 0.01 * up.weight),
+    accel: BASE_STATS.accel * (1 + 0.05 * up.turbo + 0.04 * up.weight),
+    grip: BASE_STATS.grip * (1 + 0.04 * up.tires + 0.015 * up.weight),
+    nitroRate: 1 + 0.12 * up.turbo + 0.14 * up.nos,
     wallKeep: Math.min(0.9, BASE_STATS.wallKeep + 0.05 * up.chassis),
     landSoak: Math.min(0.8, 0.15 * up.chassis),
     armor: Math.max(0.5, 1 - 0.08 * up.chassis),

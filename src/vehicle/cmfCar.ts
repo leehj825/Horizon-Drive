@@ -196,17 +196,34 @@ async function decodeGlb(url: string): Promise<CmfCar> {
   return { body: bodyGeo, wheels, width: size.x, height: size.y, emissive: null, maps: { normal: sm.normalMap, metalRough: sm.metalnessMap }, paintTexture };
 }
 
-/** Fetch and decode the custom car models; failures just leave the hand-built bodies in place. */
-export async function loadCmfCars(): Promise<void> {
-  if (typeof document === 'undefined') return;
-  await Promise.all((Object.entries(FILES) as [CarShape, string][]).map(async ([shape, name]) => {
-    try {
-      const res = await fetch(`${import.meta.env.BASE_URL}models/${name}.cmf`);
+const listeners: ((shape: CarShape) => void)[] = [];
+/** Called whenever a car model finishes loading (the garage rebuilds the showroom car if it was waiting for it). */
+export const onCarLoaded = (cb: (shape: CarShape) => void): void => { listeners.push(cb); };
+
+async function loadOne(shape: CarShape): Promise<void> {
+  if (cache.has(shape)) return;
+  try {
+    const cmf = (FILES as Partial<Record<CarShape, string>>)[shape];
+    const glb = (GLB_FILES as Partial<Record<CarShape, string>>)[shape];
+    if (cmf) {
+      const res = await fetch(`${import.meta.env.BASE_URL}models/${cmf}.cmf`);
       if (!res.ok) return;
       cache.set(shape, await decode(await res.arrayBuffer()));
-    } catch { /* keep the procedural body */ }
-  }));
-  await Promise.all((Object.entries(GLB_FILES) as [CarShape, string][]).map(async ([shape, name]) => {
-    try { cache.set(shape, await decodeGlb(`${import.meta.env.BASE_URL}models/${name}.glb`)); } catch { /* keep the procedural body */ }
-  }));
+    } else if (glb) cache.set(shape, await decodeGlb(`${import.meta.env.BASE_URL}models/${glb}.glb`));
+    else return;
+    for (const cb of listeners) cb(shape);
+  } catch { /* keep the procedural body */ }
+}
+
+/**
+ * Fetch and decode the custom car models; failures just leave the hand-built bodies in place.
+ * The `first` shape is awaited; the others load in the background so the game starts quickly.
+ */
+export async function loadCmfCars(first?: CarShape): Promise<void> {
+  if (typeof document === 'undefined') return;
+  const all = [...Object.keys(FILES), ...Object.keys(GLB_FILES)] as CarShape[];
+  if (first) await loadOne(first);
+  let chain = Promise.resolve();
+  for (const s of all) if (s !== first) chain = chain.then(() => loadOne(s));
+  if (!first) await chain;
 }

@@ -4,13 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const out = (f) => path.join(__dirname, f);
 
-const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
-  <rect width="108" height="108" fill="#0B0D1C"/><rect width="108" height="62" fill="#2A1450"/>
-  <rect y="62" width="108" height="3" fill="#FF3FA6"/><rect y="65" width="108" height="43" fill="#181B2C"/>
-  <path d="M12,108 L40,65 L44,65 L22,108z M96,108 L68,65 L64,65 L86,108z" fill="#19E6FF"/>
-  <path fill="#FF5A36" d="M34,70 L36,60 Q38,55 45,55 L63,55 Q70,55 72,60 L74,70 L74,76 L34,76 Z"/>
-  <path fill="#1D2A3C" d="M42,57 L66,57 L68,63 L40,63 Z"/><path fill="#19E6FF" d="M38,53 h32 v3 h-32z"/>
-  <path fill="#FF2230" d="M37,66 h8 v4 h-8z M63,66 h8 v4 h-8z"/><path fill="#15171F" d="M33,72 h6 v8 h-6z M69,72 h6 v8 h-6z"/></svg>`;
+const ICON_SVG = require('fs').readFileSync(path.join(__dirname, '../public/icon.svg'), 'utf8').replace('<svg ', '<svg width="512" height="512" ');
 
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--no-sandbox'] });

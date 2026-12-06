@@ -20,7 +20,7 @@ export interface CarModel {
   /** Scorch the paint and crack the windscreen as the car takes damage (0..1). */
   setDamage?(damage: number): void;
   /** Neon glow under the car. */
-  setUnderglow?(on: boolean): void;
+  setUnderglow?(on: boolean, color?: number): void;
   dispose(): void;
 }
 
@@ -612,7 +612,7 @@ export function buildCar(style: CarStyle): CarModel {
       crack.visible = d > 0.4;
       crackMat.opacity = Math.min(1, (d - 0.4) * 2);
     },
-    setUnderglow(on: boolean) { if (underglow) underglow.visible = on; },
+    setUnderglow(on: boolean, color?: number) { if (underglow) { underglow.visible = on; if (color !== undefined && underMat) (underMat as THREE.MeshBasicMaterial).color.setHex(color); else if (underMat) (underMat as THREE.MeshBasicMaterial).color.setHex(style.accent); } },
     dispose() {
       for (const g of geos) g.dispose();
       for (const g of decalGeos) g.dispose();

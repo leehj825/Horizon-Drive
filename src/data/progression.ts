@@ -6,15 +6,15 @@ import { EQUIPMENT, modsFor, type EquipmentId } from './equipment';
 import type { Difficulty, Perk, SaveData, TrafficSetting } from './saveState';
 import { MAX_LOCATION_LEVEL, MAX_UPGRADE, locationCost, payoutMultiplier, tunedStats, upgradeCost, type UpgradeId } from './upgrades';
 
-export type RaceMode = 'time_attack' | 'duel' | 'circuit' | 'elimination' | 'drift_trial' | 'speed_run' | 'delivery' | 'pink_slip' | 'boss';
+export type RaceMode = 'time_attack' | 'duel' | 'circuit' | 'elimination' | 'drift_trial' | 'speed_run' | 'delivery' | 'checkpoint' | 'taxi' | 'pink_slip' | 'boss';
 
 export function isBiomeUnlocked(save: SaveData, id: BiomeId): boolean {
   const gate = BIOME_PRESETS[id].unlockedBy;
-  return save.settings.testMode === true || gate === null || save.locations[gate] >= 2;
+  return save.settings.testMode === true /* TEST-MODE */ || gate === null || save.locations[gate] >= 2;
 }
 
 export function modeAvailable(save: SaveData, biome: BiomeId, mode: RaceMode): boolean {
-  if (mode === 'boss') return save.settings.testMode === true || save.locations[biome] >= MAX_LOCATION_LEVEL;
+  if (mode === 'boss') return save.settings.testMode === true /* TEST-MODE */ || save.locations[biome] >= MAX_LOCATION_LEVEL;
   if (mode === 'pink_slip') return pinkSlipPrize(save) !== null;
   return true;
 }
@@ -76,6 +76,9 @@ export function pinkSlipPrize(save: SaveData): { car: CarId; stake: number } | n
   return null;
 }
 
+/** Harder conditions pay more. */
+export const WEATHER_PAY: Record<string, number> = { default: 1, dawn: 1.05, sunset: 1.05, fog: 1.1, night: 1.15, rain: 1.15, storm: 1.2 };
+
 /** Street traffic options: density multiplier and payout multiplier. */
 export const TRAFFIC: Record<TrafficSetting, { mul: number; pay: number }> = {
   off: { mul: 0, pay: 0.8 },
@@ -91,6 +94,11 @@ export interface RaceStats {
   score?: number;
   /** Delivery cargo integrity 0..1. */
   integrity?: number;
+  /** Checkpoints reached (Checkpoint Rush) and fares earned (Taxi Run). */
+  checkpoints?: number;
+  fares?: number;
+  /** Race conditions (clear, rain, night...). */
+  weather?: string;
   /** Bomb exploded / cargo destroyed. */
   failed?: boolean;
   stake?: number;
@@ -127,7 +135,7 @@ export interface Payout {
 const POSITION_PAY: Record<RaceMode, number[]> = {
   time_attack: [],
   elimination: [600, 360, 200, 90],
-  drift_trial: [], speed_run: [], delivery: [],
+  drift_trial: [], speed_run: [], delivery: [], checkpoint: [], taxi: [],
   pink_slip: [750, 0],
   duel: [450, 120],
   circuit: [550, 340, 190, 90],
@@ -150,6 +158,10 @@ export function computePayout(save: SaveData, r: RaceStats): Payout {
     if (medal) lines.push({ key: 'payMedal', value: [0, 300, 600, 1000][medal] });
   } else if (r.mode === 'speed_run') {
     lines.push({ key: r.failed ? 'payFinish' : 'payBomb', value: r.failed ? 60 : 550 });
+  } else if (r.mode === 'checkpoint') {
+    lines.push({ key: 'payCheckpoint', value: (r.failed ? 40 : 300) + (r.checkpoints ?? 0) * 25 });
+  } else if (r.mode === 'taxi') {
+    lines.push({ key: 'payFare', value: Math.min(2000, r.fares ?? 0) });
   } else if (r.mode === 'delivery') {
     lines.push({ key: r.failed ? 'payFinish' : 'payCargo', value: r.failed ? 40 : Math.round(600 * (r.integrity ?? 1)) });
     if (!r.failed && r.time <= preset.parTime * 0.62) lines.push({ key: 'payParBeat', value: 200 });
@@ -162,7 +174,7 @@ export function computePayout(save: SaveData, r: RaceStats): Payout {
   if (r.nearMisses > 0) lines.push({ key: 'payNearMiss', value: Math.min(25, r.nearMisses) * 10 });
   if (r.smashes > 0) lines.push({ key: 'paySmash', value: Math.min(40, r.smashes) * 2 });
   const base = lines.reduce((s, l) => s + l.value, 0);
-  const multiplier = payoutMultiplier(level) * DIFFICULTY[r.difficulty ?? 'normal'].pay * TRAFFIC[r.traffic ?? 'normal'].pay * (perkFor(save, r.biome) === 'sponsor' ? 1.2 : 1);
+  const multiplier = payoutMultiplier(level) * DIFFICULTY[r.difficulty ?? 'normal'].pay * TRAFFIC[r.traffic ?? 'normal'].pay * (perkFor(save, r.biome) === 'sponsor' ? 1.2 : 1) * (WEATHER_PAY[r.weather ?? 'default'] ?? 1);
   let credits = Math.round(base * multiplier);
   let techParts = 0;
   let firstBoss = false;
@@ -172,6 +184,8 @@ export function computePayout(save: SaveData, r: RaceStats): Payout {
   if (r.mode === 'time_attack') techParts = beatPar ? 1 : 0;
   else if (r.mode === 'drift_trial') techParts = medal === 3 ? 2 : medal === 2 ? 1 : 0;
   else if (r.mode === 'speed_run') techParts = r.failed ? 0 : 1;
+  else if (r.mode === 'checkpoint') techParts = !r.failed ? 1 : 0;
+  else if (r.mode === 'taxi') techParts = (r.fares ?? 0) >= 1100 ? 1 : 0;
   else if (r.mode === 'delivery') techParts = !r.failed && (r.integrity ?? 0) >= 0.9 ? 1 : 0;
   else if (r.mode === 'pink_slip') {
     if (won) { techParts = 1; prizeCar = r.prizeCar ?? null; stakeBack = (r.stake ?? 0) * 2; }
@@ -206,14 +220,22 @@ export function buyCar(save: SaveData, id: CarId): BuyResult {
   if (save.credits < cost) return 'poor';
   save.credits -= cost;
   save.carsOwned.push(id);
-  save.car = id;
+  switchCar(save, id);
   return 'ok';
 }
 
 export function selectCar(save: SaveData, id: CarId): boolean {
   if (!save.carsOwned.includes(id)) return false;
-  save.car = id;
+  switchCar(save, id);
   return true;
+}
+
+/** Damage belongs to the car: park the current car's damage and bring the new one's back. */
+export function switchCar(save: SaveData, id: CarId): void {
+  if (save.car === id) return;
+  save.damages = { ...save.damages, [save.car]: save.damage };
+  save.car = id;
+  save.damage = save.damages[id] ?? 0;
 }
 
 /** Apply the garage tuning sliders: gearing (top speed vs acceleration) and downforce (grip vs top speed). */
@@ -295,6 +317,9 @@ export function recordStats(save: SaveData, r: RaceStats, creditsEarned: number)
   st.wrecks += r.wrecks ?? 0;
   st.gates += r.gates ?? 0;
   st.earned += creditsEarned;
+  st.cps = (st.cps ?? 0) + (r.checkpoints ?? 0);
+  st.fares = (st.fares ?? 0) + (r.fares ?? 0);
+  if (r.position === 1 && !r.failed && r.weather && r.weather !== 'default') st.weatherWins = (st.weatherWins ?? 0) + 1;
 }
 
 /** Today's daily challenge, picked among the biomes this player has unlocked. */

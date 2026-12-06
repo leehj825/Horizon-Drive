@@ -60,3 +60,6 @@ export function applyCar(stats: VehicleStats, car: CarDef): VehicleStats {
     armor: stats.armor * (1 - car.tough),
   };
 }
+
+/** Underglow colour choices (garage). */
+export const GLOW_COLORS = [0x19e6ff, 0xff3fa6, 0x7bff9a, 0xb45cff, 0xffd24a, 0xffffff];

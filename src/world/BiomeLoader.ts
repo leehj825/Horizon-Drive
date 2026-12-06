@@ -22,7 +22,7 @@ export interface Quality {
 }
 
 /** Per-race world options. */
-export type Conditions = 'default' | 'rain' | 'fog' | 'night';
+export type Conditions = 'default' | 'rain' | 'fog' | 'night' | 'dawn' | 'sunset' | 'storm';
 
 export interface WorldOptions {
   perk?: Perk | null;
@@ -39,6 +39,8 @@ export interface BiomeWorld {
   gripMul: number;
   /** 0 = dry road, 1 = soaked: the game applies it with the reflection map. */
   wetness: number;
+  /** Passing-storm condition: 0 (clear) .. 1 (downpour); no-op for other conditions. */
+  setStorm(f: number): void;
   preset: BiomePreset;
   level: number;
   track: Track;
@@ -80,6 +82,12 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
   if (wx === 'night') {
     skyC = mixCol(scaleCol(skyC, 0.1), 0x050a1e, 0.6); horizonC = mixCol(scaleCol(horizonC, 0.2), 0x101a44, 0.6);
     fogC = 0x0b1233; fogD *= 1.15; ambC = 0x6a78b8; ambI = Math.min(ambI, 0.62); sunC = 0x9fb4ff; sunI = 0.35; hemiI = 0.22;
+  } else if (wx === 'sunset') {
+    skyC = mixCol(skyC, 0xff7a3a, 0.55); horizonC = mixCol(horizonC, 0xffa04a, 0.7); fogC = mixCol(fogC, 0xd9703c, 0.6); fogD *= 1.25;
+    sunC = 0xff8a3a; sunI *= 0.85; ambC = mixCol(ambC, 0xd88a78, 0.5); ambI *= 0.95;
+  } else if (wx === 'dawn') {
+    skyC = mixCol(skyC, 0x6c7fd8, 0.5); horizonC = mixCol(horizonC, 0xffb0a0, 0.7); fogC = mixCol(fogC, 0xe8a8b8, 0.55); fogD *= 1.35;
+    sunC = 0xffc6a0; sunI *= 0.75; ambC = mixCol(ambC, 0x9aa8e0, 0.5); hemiI = 0.4;
   } else if (wx === 'fog') {
     skyC = mixCol(skyC, 0xcfd6dd, 0.6); horizonC = mixCol(horizonC, 0xd8dee4, 0.7); fogC = mixCol(fogC, 0xcfd6dd, 0.65); fogD *= 2.7; sunI *= 0.7;
   } else if (wx === 'rain') {
@@ -97,6 +105,8 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
   disposables.push(sky.geometry, skyMat);
   const sunDir = new THREE.Vector3(...preset.sunLight.position).normalize();
   if (wx === 'night') sunDir.set(-0.4, 0.55, 0.5).normalize();
+  else if (wx === 'sunset') sunDir.set(-0.55, 0.14, 0.82).normalize();
+  else if (wx === 'dawn') sunDir.set(0.5, 0.12, 0.85).normalize();
   const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(wx === 'night' ? 70 : preset.id === 'neon_street' ? 170 : 110, 16, 12), new THREE.MeshBasicMaterial({ color: wx === 'night' ? 0xe6edff : preset.id === 'neon_street' ? 0xff3fa6 : preset.sunLight.color, fog: false }));
   sunDisc.visible = wx === 'default' || wx === 'night';
   root.add(sunDisc);
@@ -185,8 +195,27 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
   const weather = weatherKind ? new Weather(weatherKind) : null;
   if (weather) root.add(weather.points);
 
+  // passing storm: clear at the start, a rain front rolls in during the race (driven by setStorm)
+  const stormRain = wx === 'storm' && preset.weather !== 'rain' ? new Weather('rain') : null;
+  if (stormRain) { stormRain.points.visible = false; root.add(stormRain.points); }
+  const fromTop = new THREE.Color(skyC), fromBot = new THREE.Color(horizonC), fromFog = new THREE.Color(fogC);
+  const toTop = new THREE.Color(scaleCol(mixCol(skyC, 0x5a6475, 0.5), 0.8)), toBot = new THREE.Color(mixCol(horizonC, 0x7a8494, 0.5)), toFog = new THREE.Color(mixCol(fogC, 0x6a7484, 0.45));
+  const sunI0 = sunI;
   const L = track.length;
   const world: BiomeWorld = {
+    setStorm(f: number) {
+      if (wx !== 'storm') return;
+      (skyMat.uniforms.top.value as THREE.Color).copy(fromTop).lerp(toTop, f);
+      (skyMat.uniforms.bottom.value as THREE.Color).copy(fromBot).lerp(toBot, f);
+      (scene.background as THREE.Color).copy(fromBot).lerp(toBot, f);
+      const fg = scene.fog as THREE.FogExp2;
+      fg.color.copy(fromFog).lerp(toFog, f);
+      fg.density = fogD * (1 + 0.5 * f);
+      sun.intensity = sunI0 * (1 - 0.45 * f);
+      world.gripMul = 1 - 0.1 * f;
+      world.wetness = f;
+      if (stormRain) { stormRain.points.visible = f > 0.04; ((stormRain.points as THREE.LineSegments).material as THREE.LineBasicMaterial).opacity = 0.32 * Math.min(1, f * 1.5); }
+    },
     opts, gripMul, preset, wetness, level: locationLevel, track,
     trackFeatures: featuresFor(locationLevel),
     features: built.features,
@@ -199,6 +228,7 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
       built.update(dt, time);
       particles.update(dt);
       weather?.update(dt, cam);
+      if (stormRain?.points.visible) stormRain.update(dt, cam);
       sky.position.copy(cam);
       stars?.position.copy(cam);
       sunDisc.position.copy(cam).addScaledVector(sunDir, 2600);
@@ -220,6 +250,7 @@ export function loadBiomeScene(scene: THREE.Scene, biomeId: BiomeId, locationLev
       particles.dispose();
       skids.dispose();
       weather?.dispose();
+      stormRain?.dispose();
       for (const d of disposables) d.dispose();
       sun.shadow.map?.dispose();
     },

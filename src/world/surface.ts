@@ -53,7 +53,12 @@ export function asphaltTexture(seed = 5): THREE.CanvasTexture {
 const roadMats: { mat: THREE.MeshStandardMaterial; rough: number; metal: number }[] = [];
 
 /** Texture a road material in world space (so long ribbons and instanced street planes tile at the same scale). */
+/** Safe mode: plain materials, no custom shader patches or env reflections (for GPUs that choke on them). */
+let safe = false;
+export const setSafeMode = (v: boolean): void => { safe = v; };
+
 export function applyAsphalt(mat: THREE.MeshStandardMaterial, tex: THREE.Texture, metersPerTile = 8): THREE.MeshStandardMaterial {
+  if (safe) return mat;
   mat.map = tex;
   mat.roughnessMap = tex;
   mat.onBeforeCompile = (sh) => {
@@ -84,6 +89,7 @@ export function resetRoadMats(): void { roadMats.length = 0; }
 
 /** Wet roads reflect the environment (the same blurred sky/neon the cars use) and get glossy. 0 = dry, 1 = soaked. */
 export function setRoadWetness(env: THREE.Texture | null, wet: number): void {
+  if (safe) return;
   for (const r of roadMats) {
     const w = env ? wet : 0;
     r.mat.envMap = w > 0 ? env : null;

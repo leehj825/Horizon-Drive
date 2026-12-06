@@ -1,3 +1,4 @@
+import { ExtraModes } from './ExtraModes';
 import * as THREE from 'three';
 import type { BiomeWorld } from '../world/BiomeLoader';
 import { AIDriver } from './AIDriver';
@@ -14,10 +15,10 @@ import type { SmashProps } from '../world/SmashProps';
 
 import type { RaceMode } from '../data/progression';
 export type { RaceMode };
-export const RACE_MODES: RaceMode[] = ['time_attack', 'duel', 'circuit', 'elimination', 'drift_trial', 'speed_run', 'delivery', 'pink_slip', 'boss'];
+export const RACE_MODES: RaceMode[] = ['time_attack', 'duel', 'circuit', 'elimination', 'drift_trial', 'speed_run', 'delivery', 'checkpoint', 'taxi', 'pink_slip', 'boss'];
 export const TOTAL_LAPS = 3;
 /** Laps of a mode (the drift trial is limited by time instead). */
-export function lapsFor(mode: RaceMode): number { return mode === 'drift_trial' ? 999 : mode === 'delivery' ? 2 : TOTAL_LAPS; }
+export function lapsFor(mode: RaceMode): number { return mode === 'drift_trial' ? 999 : mode === 'delivery' ? 2 : mode === 'taxi' ? 999 : TOTAL_LAPS; }
 export const DRIFT_TRIAL_TIME = 100;
 
 export interface Racer {
@@ -50,7 +51,9 @@ export interface RaceEvents {
   onSmash?: (kind: number, x: number, z: number, byPlayer: boolean) => void;
   onEliminated?: (racer: Racer) => void;
   /** The run failed (bomb exploded, cargo destroyed). */
-  onFail?: (reason: 'bomb' | 'cargo') => void;
+  onFail?: (reason: 'bomb' | 'cargo' | 'time') => void;
+  onCheckpoint?: (bonusSec: number, count: number) => void;
+  onRide?: (kind: 'picked' | 'done' | 'late', fare: number, passenger: 'normal' | 'rush' | 'calm' | 'vip') => void;
   onTrainWarning?: () => void;
   onTrainHit?: (car: CarController, speed: number) => void;
 }
@@ -86,6 +89,8 @@ export class RaceManager {
   bomb = 1;
   cargo = 1;
   failed = false;
+  /** Checkpoint Rush / Taxi Run state. */
+  extra: ExtraModes | null = null;
   private elimCount = 0;
   private elimLaps = new Set<number>();
 
@@ -157,6 +162,7 @@ export class RaceManager {
     if (mode === 'time_attack' && savedGhost) {
       this.ghost = new GhostPlayer(savedGhost, scene);
     }
+    if (mode === 'checkpoint' || mode === 'taxi') this.extra = new ExtraModes(w, mode, playerCar, scene, { onCheckpoint: (b, n) => this.events.onCheckpoint?.(b, n), onRide: (k, f, p) => this.events.onRide?.(k, f, p) });
     this.recorder.reset();
   }
 
@@ -260,6 +266,9 @@ export class RaceManager {
       const thr = this.bombSpeed();
       this.bomb = pc.speed >= thr ? Math.min(1, this.bomb + dt / 5) : Math.max(0, this.bomb - dt / 3.5);
       if (this.bomb <= 0) { this.events.onFail?.('bomb'); this.finishPlayer(4, true); }
+    } else if ((this.mode === 'checkpoint' || this.mode === 'taxi') && this.extra) {
+      if (this.extra.update(dt) === 'fail') { this.events.onFail?.('time'); this.finishPlayer(4, true); }
+      else if (this.extra.done) this.finishPlayer(1, this.extra.fares <= 0);
     } else if (this.mode === 'delivery' && this.cargo <= 0) { this.events.onFail?.('cargo'); this.finishPlayer(4, true); }
   }
 
@@ -357,6 +366,7 @@ export class RaceManager {
 
   /** Remove AI cars / ghost from the scene. */
   dispose(): void {
+    this.extra?.dispose();
     for (const r of this.racers) {
       if (!r.isPlayer) { r.car.model?.root.removeFromParent(); r.car.model?.dispose(); }
     }

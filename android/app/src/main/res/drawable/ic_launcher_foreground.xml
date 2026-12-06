@@ -3,10 +3,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- the player's orange-red sports car, rear view (kept inside the 66dp safe zone) -->
-    <path android:fillColor="#FF5A36" android:pathData="M34,70 L36,60 Q38,55 45,55 L63,55 Q70,55 72,60 L74,70 L74,76 L34,76 Z" />
-    <path android:fillColor="#1D2A3C" android:pathData="M42,57 L66,57 L68,63 L40,63 Z" />
-    <path android:fillColor="#19E6FF" android:pathData="M38,53 h32 v3 h-32z" />
-    <path android:fillColor="#FF2230" android:pathData="M37,66 h8 v4 h-8z M63,66 h8 v4 h-8z" />
-    <path android:fillColor="#15171F" android:pathData="M33,72 h6 v8 h-6z M69,72 h6 v8 h-6z" />
+    <!-- the player sports car, rear view (kept inside the 66dp safe zone) -->
+    <path android:fillColor="#19E6FF" android:pathData="M30,86 h48 l-3,3 h-42 z" />
+    <path android:fillColor="#0A0B12" android:pathData="M30,74 h6 v12 h-6z M72,74 h6 v12 h-6z" />
+    <path android:fillColor="#FF5A36" android:pathData="M31,80 L33,70 Q35,64 42,63 L66,63 Q73,64 75,70 L77,80 L77,85 L31,85 Z" />
+    <path android:fillColor="#1A1D2A" android:pathData="M36,80 h36 l1,5 h-38z" />
+    <path android:fillColor="#1D2A3C" android:pathData="M41,64 L45,57 Q46,56 48,56 L60,56 Q62,56 63,57 L67,64 Z" />
+    <path android:fillColor="#2E4A66" android:pathData="M44,62.5 L47,58 h14 L64,62.5 z" />
+    <path android:fillColor="#19E6FF" android:pathData="M33,60 h42 v2 h-42z" />
+    <path android:fillColor="#0A0B12" android:pathData="M38,62 h2 v3 h-2z M68,62 h2 v3 h-2z" />
+    <path android:fillColor="#FF2230" android:pathData="M34,71 h14 v3.5 h-14z M60,71 h14 v3.5 h-14z" />
+    <path android:fillColor="#FF9FB0" android:pathData="M36,72 h10 v1 h-10z M62,72 h10 v1 h-10z" />
+    <path android:fillColor="#E8ECF6" android:pathData="M50,77 h8 v3 h-8z" />
+    <path android:fillColor="#3A3F52" android:pathData="M42,82 h4 v2 h-4z M62,82 h4 v2 h-4z" />
 </vector>
