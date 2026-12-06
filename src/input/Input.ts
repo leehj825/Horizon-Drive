@@ -7,6 +7,8 @@ export class Input {
   private keys = new Set<string>();
   private virtual: Record<VirtualButton, boolean> = { left: false, right: false, brake: false, drift: false, nitro: false };
   private steer = 0;
+  /** Analog steering from the touch pad (-1..1), or null when not touched. */
+  private analog: number | null = null;
   touch = false;
   /** Steering response multiplier (settings). */
   sensitivity = 1;
@@ -22,6 +24,8 @@ export class Input {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); for (const k of Object.keys(this.virtual)) this.virtual[k as VirtualButton] = false; });
   }
+
+  setAnalog(v: number | null): void { this.analog = v; }
 
   setVirtual(b: VirtualButton, down: boolean): void { this.virtual[b] = down; }
 
@@ -42,13 +46,15 @@ export class Input {
     let target = 0;
     if (this.down('KeyA', 'ArrowLeft') || this.virtual.left) target -= 1;
     if (this.down('KeyD', 'ArrowRight') || this.virtual.right) target += 1;
+    if (this.analog !== null) target = this.analog;
     let handbrake = this.down('Space') || this.virtual.drift;
     let nitro = this.down('ShiftLeft', 'ShiftRight', 'KeyN') || this.virtual.nitro;
     if (this.touch) {
       throttle = this.virtual.brake ? -1 : 1; // auto-accelerate on touch
     }
     if (pad) {
-      const ax = Math.abs(pad.axes[0]) > 0.12 ? pad.axes[0] : 0;
+      const raw = pad.axes[0];
+      const ax = Math.abs(raw) > 0.12 ? Math.sign(raw) * Math.pow((Math.abs(raw) - 0.12) / 0.88, 1.5) : 0; // gentle near the centre
       if (ax) target = ax;
       const rt = pad.buttons[7]?.value ?? 0, lt = pad.buttons[6]?.value ?? 0;
       if (rt > 0.05 || lt > 0.05) throttle = rt - lt;
@@ -56,7 +62,7 @@ export class Input {
       if (pad.buttons[2]?.pressed || pad.buttons[5]?.pressed) nitro = true;
     }
     // smooth keyboard steering: quick to turn in, quicker to centre
-    const rate = (target === 0 ? 9 : Math.sign(target) === Math.sign(this.steer) || this.steer === 0 ? 5.5 : 11) * this.sensitivity;
+    const rate = this.analog !== null ? 16 * this.sensitivity : (target === 0 ? 9 : Math.sign(target) === Math.sign(this.steer) || this.steer === 0 ? 5.5 : 11) * this.sensitivity;
     const d = target - this.steer;
     this.steer += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
     const s = this.state;

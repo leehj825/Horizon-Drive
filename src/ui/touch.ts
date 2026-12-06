@@ -9,6 +9,26 @@ export function setupTouch(input: Input): void {
   input.touch = true;
   root.hidden = false;
   document.body.classList.add('is-touch');
+  // analog steering pad: how far the thumb is from the centre sets how hard the car turns (a light touch = a gentle turn)
+  const pad = document.getElementById('steerpad');
+  if (pad) {
+    const knob = pad.querySelector<HTMLElement>('.knob')!;
+    let id = -1;
+    const set = (e: PointerEvent) => {
+      const r = pad.getBoundingClientRect();
+      const half = r.width / 2 - 14;
+      let v = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / half));
+      knob.style.transform = `translateX(${v * half}px)`;
+      const dz = 0.06;
+      v = Math.abs(v) < dz ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dz) / (1 - dz), 1.35);
+      input.setAnalog(v);
+    };
+    const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; input.setAnalog(null); knob.style.transform = 'translateX(0)'; pad.classList.remove('down'); };
+    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; pad.setPointerCapture(id); pad.classList.add('down'); set(e); });
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e); });
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+  }
   root.querySelectorAll<HTMLElement>('[data-vbtn]').forEach((el) => {
     const name = el.dataset.vbtn as VirtualButton;
     const on = (e: Event) => { e.preventDefault(); input.setVirtual(name, true); el.classList.add('down'); };
