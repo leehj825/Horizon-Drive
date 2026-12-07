@@ -217,8 +217,13 @@ function atlas(sp: CarSpec): { img: ImageData; mrImg: ImageData } {
   acc(pcf, col, mr, S * C); acc(scf, side, smr, S * SY);
   const defaults: number[][] = [[215, 40, 40, 60, 150], [16, 22, 32, 15, 230], [128, 130, 136, 90, 120], [16, 17, 20, 120, 40], [228, 232, 238, 60, 80]];
   const cc: number[][] = defaults.map((d, c) => (cntC[c] > 0 ? [0, 1, 2, 3, 4].map((q) => sumC[c * 5 + q] / cntC[c]) : d));
-  if (!whitePaint) cc[0] = [215, 40, 40, cc[0][3], cc[0][4]]; // marker colour: swapped for the chosen paint
-  cc[1] = [cc[1][0] * 0.6, cc[1][1] * 0.6, Math.min(48, cc[1][2] * 0.8), cc[1][3], Math.max(cc[1][4], 150)];
+  // softer, brighter finish: moderate gloss instead of the mirror-like metal of the reference textures
+  if (!whitePaint) cc[0] = [245, 46, 46, 95, 60]; // marker colour: swapped for the chosen paint (>215 lifts the shading a little)
+  else cc[0] = [Math.min(250, cc[0][0] * 0.95), Math.min(250, cc[0][1] * 0.95), Math.min(250, cc[0][2] * 0.95), 95, 40];
+  cc[2] = [cc[2][0], cc[2][1], cc[2][2], 120, Math.min(cc[2][4], 110)];
+  cc[3] = [cc[3][0], cc[3][1], cc[3][2], 150, Math.min(cc[3][4], 40)];
+  cc[4] = [cc[4][0], cc[4][1], cc[4][2], 90, Math.min(cc[4][4], 60)];
+  cc[1] = [cc[1][0] * 0.7, cc[1][1] * 0.75, Math.min(56, cc[1][2] * 0.9), 40, 170];
   const img = new ImageData(AW, AH), mrImg = new ImageData(AW, AH);
   const d = img.data, md = mrImg.data;
   const half = AW / 2;
