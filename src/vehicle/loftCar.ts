@@ -5,7 +5,7 @@ import type { CmfCar, CmfWheel } from './cmfCar';
 /** Compact description of a car body, measured from a reference model: top/bottom height fields over z stations × half-width columns. */
 export interface CarSpec {
   S: number; C: number; SY: number; zmin: number; zmax: number; hmax: number; wmax: number;
-  w: string; top: string; bot: string; col: string; side: string; wing: string;
+  w: string; top: string; bot: string; col: string; side: string; mr: string; smr: string; wing: string;
   wheels: { x: number; y: number; z: number; r: number; wd: number }[];
 }
 
@@ -141,18 +141,19 @@ function bodyGeo(sp: CarSpec): THREE.BufferGeometry {
 }
 
 /** Bake the plan and side maps (bilinear over the measured cell colours) plus the swatch strip. */
-function atlas(sp: CarSpec): ImageData {
+function atlas(sp: CarSpec): { img: ImageData; mrImg: ImageData } {
   const { S, C, SY } = sp;
-  const col = un(sp.col), side = un(sp.side), w = un(sp.w);
-  const img = new ImageData(AW, AH);
-  const d = img.data;
+  const col = un(sp.col), side = un(sp.side), w = un(sp.w), mr = un(sp.mr), smr = un(sp.smr);
+  const img = new ImageData(AW, AH), mrImg = new ImageData(AW, AH);
+  const d = img.data, md = mrImg.data;
   const half = AW / 2;
   for (let py = 0; py < AH; py++) {
     const v = py / AH;
     for (let px = 0; px < AW; px++) {
       const o = (py * AW + px) * 4;
-      let r = 0, g = 0, b = 0;
+      let r = 0, g = 0, b = 0, mg = 200, mb = 0;
       if (v < MAPH) {
+        mg = 0; mb = 0;
         if (px < half) {
           const sf = (1 - v / MAPH) * (S - 1);
           const x = ((px + 0.5) / half * 2 - 1) * sp.wmax;
@@ -165,6 +166,7 @@ function atlas(sp: CarSpec): ImageData {
             for (let l = 0; l < 2; l++) {
               const q = (s * C + j0 + l) * 3, ww = wt * (l ? tj : 1 - tj);
               r += col[q] * ww; g += col[q + 1] * ww; b += col[q + 2] * ww;
+              const q2 = (s * C + j0 + l) * 2; mg += mr[q2] * ww; mb += mr[q2 + 1] * ww;
             }
           }
         } else {
@@ -175,23 +177,31 @@ function atlas(sp: CarSpec): ImageData {
           for (let a = 0; a < 2; a++) for (let c = 0; c < 2; c++) {
             const q = ((s0 + a) * SY + k0 + c) * 3, ww = (a ? ts : 1 - ts) * (c ? tk : 1 - tk);
             r += side[q] * ww; g += side[q + 1] * ww; b += side[q + 2] * ww;
+            const q2 = ((s0 + a) * SY + k0 + c) * 2; mg += smr[q2] * ww; mb += smr[q2 + 1] * ww;
           }
         }
       } else if (v > 0.9 && v < 0.98) {
         const u = px / AW;
         const hit = Object.entries(SW).sort((a, c) => Math.abs(a[1] - u) - Math.abs(c[1] - u))[0][0];
+        [mg, mb] = hit === 'tyre' ? [230, 0] : hit === 'rim' ? [70, 230] : hit === 'dark' ? [150, 100] : hit === 'black' ? [200, 0] : [40, 255];
         [r, g, b] = hit === 'tyre' ? [22, 23, 27] : hit === 'rim' ? [205, 210, 218] : hit === 'dark' ? [48, 50, 56] : hit === 'black' ? [10, 10, 12] : [235, 238, 244];
       }
       d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
+      md[o] = 0; md[o + 1] = mg; md[o + 2] = mb; md[o + 3] = 255;
     }
   }
-  return img;
+  return { img, mrImg };
 }
 
 /** A car built entirely in code from its measured spec; plugs into the same slot as the loaded models. */
 export function buildLoftCar(sp: CarSpec): CmfCar {
   const body = bodyGeo(sp);
-  const img = atlas(sp);
+  const { img, mrImg } = atlas(sp);
+  const mrCv = document.createElement('canvas');
+  mrCv.width = AW; mrCv.height = AH;
+  mrCv.getContext('2d')!.putImageData(mrImg, 0, 0);
+  const metalRough = new THREE.CanvasTexture(mrCv);
+  metalRough.flipY = false; metalRough.colorSpace = THREE.NoColorSpace;
   const paints = new Map<number, THREE.Texture>();
   const paintTexture = (color: number): THREE.Texture => {
     const hit = paints.get(color);
@@ -217,5 +227,5 @@ export function buildLoftCar(sp: CarSpec): CmfCar {
     return t;
   };
   const wheels: CmfWheel[] = sp.wheels.map((w) => ({ geo: wheelGeo(w.r, w.r * 0.7), cx: w.x, cy: w.y, cz: w.z, radius: w.r }));
-  return { body, wheels, width: sp.wmax * 2, height: sp.hmax, emissive: null, paintTexture };
+  return { body, wheels, width: sp.wmax * 2, height: sp.hmax, emissive: null, maps: { normal: null, metalRough }, paintTexture };
 }
