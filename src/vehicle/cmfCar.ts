@@ -204,7 +204,8 @@ export const onCarLoaded = (cb: (shape: CarShape) => void): void => { listeners.
 
 async function loadOne(shape: CarShape): Promise<void> {
   if (cache.has(shape)) return;
-  if (typeof location !== 'undefined' && /[?&]loft=1/.test(location.search) && CAR_SPECS[shape]) { cache.set(shape, buildLoftCar(CAR_SPECS[shape])); for (const cb of listeners) cb(shape); return; }
+  // default: cars generated in code from their measured specs; ?loft=0 loads the reference model files instead
+  if (CAR_SPECS[shape] && !(typeof location !== 'undefined' && /[?&]loft=0/.test(location.search))) { cache.set(shape, buildLoftCar(CAR_SPECS[shape])); for (const cb of listeners) cb(shape); return; }
   try {
     const cmf = (FILES as Partial<Record<CarShape, string>>)[shape];
     const glb = (GLB_FILES as Partial<Record<CarShape, string>>)[shape];
