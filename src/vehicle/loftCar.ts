@@ -321,5 +321,6 @@ export function buildLoftCar(sp: CarSpec): CmfCar {
     return t;
   };
   const wheels: CmfWheel[] = sp.wheels.map((w) => ({ geo: wheelGeo(w.r, w.r * 0.7), cx: w.x, cy: w.y, cz: w.z, radius: w.r }));
-  return { body, wheels, width: sp.wmax * 2, height: sp.hmax, emissive: null, maps: { normal: null, metalRough }, paintTexture };
+  const roof = (Math.max(...un(sp.top)) / 255) * sp.hmax;
+  return { body, wheels, width: sp.wmax * 2, height: sp.hmax, roof, emissive: null, maps: { normal: null, metalRough }, paintTexture };
 }

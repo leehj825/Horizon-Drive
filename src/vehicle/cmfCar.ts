@@ -20,6 +20,8 @@ export interface CmfCar {
   emissive: THREE.Texture | null;
   /** Extra PBR maps for the .glb cars. */
   maps?: { normal: THREE.Texture | null; metalRough: THREE.Texture | null };
+  /** Roof height (without any wing), for fitting accessories. */
+  roof?: number;
   /** Half length of the model, for scaling to the car's length. */
   length?: number;
   /** Atlas texture with the body paint recoloured (cached per colour). */
