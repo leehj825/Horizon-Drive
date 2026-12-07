@@ -303,7 +303,11 @@ export class Game implements MenuHost {
     this.rig.shakeScale = st.shake;
     this.input.sensitivity = st.steer;
     this.sfx.setVolume(st.volume);
-    document.documentElement.style.setProperty('--touch-scale', String(st.touchScale));
+    const rs = document.documentElement.style;
+    rs.setProperty('--touch-scale', String(st.touchScale));
+    rs.setProperty('--slider-y', `${st.sliderY}px`);
+    rs.setProperty('--slider-x', `${st.sliderX}px`);
+    rs.setProperty('--slider-scale', String(st.sliderScale));
     if (st.quality !== this.qualityKey) {
       this.qualityKey = st.quality;
       const b = this.baseQuality;

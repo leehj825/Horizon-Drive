@@ -335,6 +335,7 @@ export class Menus {
 
   private fmtSetting(key: keyof Settings, v: number): string {
     if (key === 'fov') return `${v > 0 ? '+' : ''}${v}°`;
+    if (key === 'sliderY' || key === 'sliderX') return `${v > 0 && key === 'sliderX' ? '+' : ''}${Math.round(v)} px`;
     return `${Math.round(v * 100)}%`;
   }
 
@@ -348,7 +349,7 @@ export class Menus {
       <h3>${this.t('ui.graphics')}</h3>${seg('setQuality', st.quality, [['auto', this.t('ui.auto')], ['high', this.t('ui.high')], ['low', this.t('ui.low')]])}
       <!-- TEST-MODE --><h3>${this.t('ui.testMode')}</h3><div class="seg"><button class="btn sm ${st.testMode ? 'sel' : ''}" data-act="testMode">${st.testMode ? 'ON' : 'OFF'}</button></div><p class="hint">${this.t('ui.testModeHint')}</p>
       <h3>${this.t('ui.settings')}</h3>
-      ${range('steer', this.t('ui.steerSens'), 0.5, 1.6, 0.05)}${range('fov', this.t('ui.fovSet'), -10, 14, 1)}${range('shake', this.t('ui.camShake'), 0, 1.5, 0.1)}${range('volume', this.t('ui.volume'), 0, 1, 0.05)}${range('touchScale', this.t('ui.touchSize'), 0.7, 1.4, 0.05)}
+      ${range('steer', this.t('ui.steerSens'), 0.5, 1.6, 0.05)}${range('fov', this.t('ui.fovSet'), -10, 14, 1)}${range('shake', this.t('ui.camShake'), 0, 1.5, 0.1)}${range('volume', this.t('ui.volume'), 0, 1, 0.05)}${range('touchScale', this.t('ui.touchSize'), 0.7, 1.4, 0.05)}${range('sliderScale', this.t('ui.sliderSize'), 0.6, 1.8, 0.05)}${range('sliderY', this.t('ui.sliderUp'), 0, 220, 5)}${range('sliderX', this.t('ui.sliderSide'), -260, 260, 5)}
     </div>`;
   }
 
