@@ -188,7 +188,30 @@ export class Menus {
     this.root.hidden = s === 'none';
     if (s === 'none') { this.root.innerHTML = ''; return; }
     const body = s === 'main' ? this.main() : s === 'settings' ? this.settingsView() : s === 'achievements' ? this.achievementsView() : s === 'race' ? this.raceSetup() : s === 'garage' ? this.garage() : s === 'locations' ? this.locations() : s === 'results' ? this.resultsView() : this.pause();
+    // keep the scroll position when a button only refreshes the same screen (buy, equip, toggle…)
+    const keep = this.lastRendered === s ? this.scrollState() : null;
     this.root.innerHTML = body;
+    this.lastRendered = s;
+    if (keep) this.restoreScroll(keep);
+  }
+
+  private lastRendered: Screen | null = null;
+  private scrollables(): HTMLElement[] {
+    const out: HTMLElement[] = [this.root];
+    this.root.querySelectorAll<HTMLElement>('*').forEach((el) => {
+      if (el.scrollHeight > el.clientHeight + 1) { const o = getComputedStyle(el).overflowY; if (o === 'auto' || o === 'scroll') out.push(el); }
+    });
+    return out;
+  }
+  private scrollState(): { top: number; left: number }[] {
+    return this.scrollables().map((el) => ({ top: el.scrollTop, left: el.scrollLeft }));
+  }
+  private restoreScroll(state: { top: number; left: number }[]): void {
+    const els = this.scrollables();
+    // the first entry is the root; the others keep their order as long as the layout is the same
+    els.forEach((el, i) => { if (state[i]) { el.scrollTop = state[i].top; el.scrollLeft = state[i].left; } });
+    // content may need a frame to reach its full height
+    requestAnimationFrame(() => els.forEach((el, i) => { if (state[i] && Math.abs(el.scrollTop - state[i].top) > 1) el.scrollTop = state[i].top; }));
   }
 
   // ---- shared bits ----
