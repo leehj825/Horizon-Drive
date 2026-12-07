@@ -48,10 +48,35 @@ function wheelGeo(r: number, wd: number): THREE.BufferGeometry {
   return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false)!;
 }
 
+/** Light [1 2 1] blur along the stations, keeps the car clean instead of noisy. */
+function smooth1(a: Uint8Array, n: number, stride: number, passes: number): Uint8Array {
+  let cur = Float32Array.from(a);
+  for (let p = 0; p < passes; p++) {
+    const nx = Float32Array.from(cur);
+    for (let i = 1; i < n - 1; i++) nx[i * stride] = (cur[(i - 1) * stride] + 2 * cur[i * stride] + cur[(i + 1) * stride]) / 4;
+    cur = nx;
+  }
+  return Uint8Array.from(cur, (v) => Math.round(v));
+}
+/** [1 2 1] blur over stations and columns of an S×C grid. */
+function smooth2(a: Uint8Array, S: number, C: number, passes: number): Uint8Array {
+  let cur = Float32Array.from(a);
+  for (let p = 0; p < passes; p++) {
+    const nx = Float32Array.from(cur);
+    for (let s = 1; s < S - 1; s++) for (let j = 0; j < C; j++) {
+      const j0 = Math.max(0, j - 1), j1 = Math.min(C - 1, j + 1);
+      const row = (ss: number) => (cur[ss * C + j0] + 2 * cur[ss * C + j] + cur[ss * C + j1]) / 4;
+      nx[s * C + j] = (row(s - 1) + 2 * row(s) + row(s + 1)) / 4;
+    }
+    cur = nx;
+  }
+  return Uint8Array.from(cur, (v) => Math.round(v));
+}
+
 /** Build the loft body: a closed shell between the top and bottom surfaces, mirrored across x. */
 function bodyGeo(sp: CarSpec): THREE.BufferGeometry {
   const { S, C } = sp;
-  const w = un(sp.w), top = un(sp.top), bot = un(sp.bot);
+  const w = smooth1(un(sp.w), S, 1, 2), top = smooth2(un(sp.top), S, C, 2), bot = smooth2(un(sp.bot), S, C, 3);
   const dz = (sp.zmax - sp.zmin) / (S - 1);
   const M = 2 * C - 1;
   const X = (s: number, m: number) => Math.sign(m - (C - 1)) * (Math.abs(m - (C - 1)) / (C - 1)) * (w[s] / 255) * sp.wmax;
@@ -140,20 +165,71 @@ function bodyGeo(sp: CarSpec): THREE.BufferGeometry {
   return g;
 }
 
-/** Bake the plan and side maps (bilinear over the measured cell colours) plus the swatch strip. */
+const CLASS_N = 5; // paint, glass, trim, black, light
+/** Sort a measured colour into one of a few clean classes (so the car reads as flat paint, glass, trim and lights instead of texture noise). */
+function classOf(r: number, g: number, b: number, high: boolean, whitePaint: boolean): number {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sa = mx ? (mx - mn) / mx : 0;
+  if (whitePaint ? mx > 150 && sa < 0.3 : mx > 60 && sa > 0.4) return 0;
+  if (mx < 95) return high ? 1 : 3;
+  if (mx > 205 && sa < 0.25) return 4;
+  return 2;
+}
+function modeFilter(cls: Uint8Array, S: number, C: number, passes: number): Uint8Array {
+  let cur = cls;
+  for (let p = 0; p < passes; p++) {
+    const nx = Uint8Array.from(cur);
+    for (let s = 0; s < S; s++) for (let j = 0; j < C; j++) {
+      const cnt = [0, 0, 0, 0, 0];
+      for (let ds = -1; ds <= 1; ds++) for (let dj = -1; dj <= 1; dj++) {
+        const s2 = s + ds, j2 = j + dj;
+        if (s2 < 0 || s2 >= S || j2 < 0 || j2 >= C) continue;
+        cnt[cur[s2 * C + j2]]++;
+      }
+      let best = cur[s * C + j];
+      for (let c = 0; c < CLASS_N; c++) if (cnt[c] > cnt[best]) best = c;
+      nx[s * C + j] = best;
+    }
+    cur = nx;
+  }
+  return cur;
+}
+
+/** Bake the plan and side maps: clean class regions (smoothly blended) plus the swatch strip. */
 function atlas(sp: CarSpec): { img: ImageData; mrImg: ImageData } {
   const { S, C, SY } = sp;
-  const col = un(sp.col), side = un(sp.side), w = un(sp.w), mr = un(sp.mr), smr = un(sp.smr);
+  const col = un(sp.col), side = un(sp.side), w = un(sp.w), mr = un(sp.mr), smr = un(sp.smr), top = un(sp.top);
+  // paint colour or white paint?
+  let satN = 0;
+  for (let i = 0; i < S * C; i++) { const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2], mx = Math.max(r, g, b); if (mx > 60 && (mx - Math.min(r, g, b)) / mx > 0.4) satN++; }
+  const whitePaint = satN / (S * C) < 0.18;
+  const hmaxQ = Math.max(...top);
+  const pc = new Uint8Array(S * C), sc = new Uint8Array(S * SY);
+  for (let s = 0; s < S; s++) {
+    for (let j = 0; j < C; j++) { const i = s * C + j; pc[i] = classOf(col[i * 3], col[i * 3 + 1], col[i * 3 + 2], top[i] > 0.55 * hmaxQ, whitePaint); }
+    for (let k = 0; k < SY; k++) { const i = s * SY + k; sc[i] = classOf(side[i * 3], side[i * 3 + 1], side[i * 3 + 2], k < SY * 0.62, whitePaint); }
+  }
+  const pcf = modeFilter(pc, S, C, 3), scf = modeFilter(sc, S, SY, 3);
+  // class mean colour and metal/rough over the original cells
+  const sumC = new Float64Array(CLASS_N * 5), cntC = new Float64Array(CLASS_N);
+  const acc = (cls: Uint8Array, rgb: Uint8Array, m2: Uint8Array, n: number) => {
+    for (let i = 0; i < n; i++) { const c = cls[i]; cntC[c]++; sumC[c * 5] += rgb[i * 3]; sumC[c * 5 + 1] += rgb[i * 3 + 1]; sumC[c * 5 + 2] += rgb[i * 3 + 2]; sumC[c * 5 + 3] += m2[i * 2]; sumC[c * 5 + 4] += m2[i * 2 + 1]; }
+  };
+  acc(pcf, col, mr, S * C); acc(scf, side, smr, S * SY);
+  const defaults: number[][] = [[215, 40, 40, 60, 150], [16, 22, 32, 15, 230], [128, 130, 136, 90, 120], [16, 17, 20, 120, 40], [228, 232, 238, 60, 80]];
+  const cc: number[][] = defaults.map((d, c) => (cntC[c] > 0 ? [0, 1, 2, 3, 4].map((q) => sumC[c * 5 + q] / cntC[c]) : d));
+  if (!whitePaint) cc[0] = [215, 40, 40, cc[0][3], cc[0][4]]; // marker colour: swapped for the chosen paint
+  cc[1] = [cc[1][0] * 0.6, cc[1][1] * 0.6, Math.min(48, cc[1][2] * 0.8), cc[1][3], Math.max(cc[1][4], 150)];
   const img = new ImageData(AW, AH), mrImg = new ImageData(AW, AH);
   const d = img.data, md = mrImg.data;
   const half = AW / 2;
+  const w1 = [0, 0, 0, 0, 0];
   for (let py = 0; py < AH; py++) {
     const v = py / AH;
     for (let px = 0; px < AW; px++) {
       const o = (py * AW + px) * 4;
       let r = 0, g = 0, b = 0, mg = 200, mb = 0;
       if (v < MAPH) {
-        mg = 0; mb = 0;
+        w1.fill(0);
         if (px < half) {
           const sf = (1 - v / MAPH) * (S - 1);
           const x = ((px + 0.5) / half * 2 - 1) * sp.wmax;
@@ -162,24 +238,17 @@ function atlas(sp: CarSpec): { img: ImageData; mrImg: ImageData } {
             const s = s0 + k, ws = Math.max(0.001, (w[s] / 255) * sp.wmax);
             const jf = Math.min(C - 1, Math.abs(x) / ws * (C - 1));
             const j0 = Math.min(C - 2, Math.floor(jf)), tj = jf - j0;
-            const wt = k ? ts : 1 - ts;
-            for (let l = 0; l < 2; l++) {
-              const q = (s * C + j0 + l) * 3, ww = wt * (l ? tj : 1 - tj);
-              r += col[q] * ww; g += col[q + 1] * ww; b += col[q + 2] * ww;
-              const q2 = (s * C + j0 + l) * 2; mg += mr[q2] * ww; mb += mr[q2 + 1] * ww;
-            }
+            for (let l = 0; l < 2; l++) w1[pcf[s * C + j0 + l]] += (k ? ts : 1 - ts) * (l ? tj : 1 - tj);
           }
         } else {
           const sf = ((px - half + 0.5) / half) * (S - 1);
           const kf = Math.max(0, Math.min(SY - 1, (v / MAPH) * SY - 0.5));
           const s0 = Math.max(0, Math.min(S - 2, Math.floor(sf))), ts = sf - s0;
           const k0 = Math.max(0, Math.min(SY - 2, Math.floor(kf))), tk = kf - k0;
-          for (let a = 0; a < 2; a++) for (let c = 0; c < 2; c++) {
-            const q = ((s0 + a) * SY + k0 + c) * 3, ww = (a ? ts : 1 - ts) * (c ? tk : 1 - tk);
-            r += side[q] * ww; g += side[q + 1] * ww; b += side[q + 2] * ww;
-            const q2 = ((s0 + a) * SY + k0 + c) * 2; mg += smr[q2] * ww; mb += smr[q2 + 1] * ww;
-          }
+          for (let a = 0; a < 2; a++) for (let c = 0; c < 2; c++) w1[scf[(s0 + a) * SY + k0 + c]] += (a ? ts : 1 - ts) * (c ? tk : 1 - tk);
         }
+        mg = 0; mb = 0;
+        for (let c = 0; c < CLASS_N; c++) { r += w1[c] * cc[c][0]; g += w1[c] * cc[c][1]; b += w1[c] * cc[c][2]; mg += w1[c] * cc[c][3]; mb += w1[c] * cc[c][4]; }
       } else if (v > 0.9 && v < 0.98) {
         const u = px / AW;
         const hit = Object.entries(SW).sort((a, c) => Math.abs(a[1] - u) - Math.abs(c[1] - u))[0][0];
