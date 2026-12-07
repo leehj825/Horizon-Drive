@@ -1,0 +1,20 @@
+<!doctype html><html><body style="margin:0;background:#8a93a0"><canvas id="c" width="900" height="420"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { buildCar } from '/src/vehicle/CarMeshBuilder.ts';
+import { loadCmfCars } from '/src/vehicle/cmfCar.ts';
+const q = new URLSearchParams(location.search);
+const shape = q.get('shape'); await loadCmfCars(shape);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x8a93a0);
+sc.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.6)); const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(3, 5, 4); sc.add(dl);
+const car = buildCar({ color: Number(q.get('color') || 0xd02020), accent: 0xffffff, shape }); sc.add(car.root);
+const cam = new THREE.PerspectiveCamera(30, 900 / 420, 0.1, 100);
+const views = q.get('a') ? [[Number(q.get('a')),Number(q.get('e')||0.1)],[Number(q.get('a')),Number(q.get('e')||0.1)],[Number(q.get('a')),Number(q.get('e')||0.1)],[Number(q.get('a')),Number(q.get('e')||0.1)]] : [[0.6,0.35],[2.4,0.2],[Math.PI-0.5,0.3],[Math.PI/2,0.05]];
+const DD = Number(q.get('d') || 9);
+const pts = []; const W = 450, H = 210; r.setSize(900, 420); r.setScissorTest(true);
+views.forEach(([a, e], i) => { const x = (i % 2) * W, y = (1 - Math.floor(i / 2)) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H);
+  cam.aspect = W / H; cam.updateProjectionMatrix(); cam.position.set(Math.sin(a) * DD, DD * e + 1.2, Math.cos(a) * DD); cam.lookAt(0, 0.7, 0); r.render(sc, cam); });
+if (q.get('atlas')) { const { getCmfCar } = await import('/src/vehicle/cmfCar.ts'); const cv = getCmfCar(shape).paintTexture(0xd02020).image; cv.style.cssText = 'position:absolute;left:0;top:0;width:900px;height:900px;z-index:9'; document.body.append(cv); }
+window.done = true;
+</script></body></html>
