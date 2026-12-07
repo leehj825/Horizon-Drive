@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarShape } from './CarMeshBuilder';
+import { buildLoftCar } from './loftCar';
+import { CAR_SPECS } from './carSpecs';
 
 /** Which .cmf file (public/models) replaces the hand-built body of each shape. The hatch has no custom model. */
 const FILES: Partial<Record<CarShape, string>> = { coupe: 'sports_car', muscle: 'musclecar', hyper: 'supercar' };
@@ -202,6 +204,7 @@ export const onCarLoaded = (cb: (shape: CarShape) => void): void => { listeners.
 
 async function loadOne(shape: CarShape): Promise<void> {
   if (cache.has(shape)) return;
+  if (typeof location !== 'undefined' && /[?&]loft=1/.test(location.search) && CAR_SPECS[shape]) { cache.set(shape, buildLoftCar(CAR_SPECS[shape])); for (const cb of listeners) cb(shape); return; }
   try {
     const cmf = (FILES as Partial<Record<CarShape, string>>)[shape];
     const glb = (GLB_FILES as Partial<Record<CarShape, string>>)[shape];
