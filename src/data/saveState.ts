@@ -30,6 +30,10 @@ export interface Settings {
   quality: QualitySetting;
   /** Size of the on-screen touch buttons. */
   touchScale: number;
+  /** Steering slider: height above the default spot (px), sideways offset (px) and size (1 = normal). */
+  sliderY: number;
+  sliderX: number;
+  sliderScale: number;
   volume: number;
   /** Camera shake multiplier. */
   shake: number;
@@ -127,7 +131,7 @@ function fresh(): SaveData {
     car: 'coupe',
     carsOwned: ['coupe'],
     paint: 0,
-    settings: { difficulty: 'normal', traffic: 'normal', steer: 1, fov: 0, quality: 'auto', touchScale: 1, volume: 1, shake: 1 },
+    settings: { difficulty: 'normal', traffic: 'normal', steer: 1, fov: 0, quality: 'auto', touchScale: 1, sliderY: 40, sliderX: 0, sliderScale: 1, volume: 1, shake: 1 },
     champs: {},
     daily: { date: '', done: false },
     dailyStreak: 0,

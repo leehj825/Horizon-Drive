@@ -137,7 +137,7 @@ body.is-touch.racing #touch { display: block; }
 #touch[hidden] { display: none !important; }
 #touch button { pointer-events: auto; position: absolute; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(10, 14, 30, 0.45); color: #fff; font-weight: 900; backdrop-filter: blur(3px); touch-action: none; }
 #touch button.down { background: rgba(25, 230, 255, 0.4); }
-#touch .steerpad { pointer-events: auto; position: absolute; left: 18px; bottom: max(22px, env(safe-area-inset-bottom)); width: 220px; height: 86px; border-radius: 43px; border: 2px solid rgba(255,255,255,0.35); background: rgba(10,14,30,0.45); backdrop-filter: blur(3px); touch-action: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; box-sizing: border-box; font-size: 24px; color: rgba(255,255,255,0.6); transform: scale(var(--touch-scale, 1)); transform-origin: left bottom; }
+#touch .steerpad { pointer-events: auto; position: absolute; left: calc(18px + var(--slider-x, 0px)); bottom: calc(max(22px, env(safe-area-inset-bottom)) + var(--slider-y, 40px)); width: 220px; height: 86px; border-radius: 43px; border: 2px solid rgba(255,255,255,0.35); background: rgba(10,14,30,0.45); backdrop-filter: blur(3px); touch-action: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; box-sizing: border-box; font-size: 24px; color: rgba(255,255,255,0.6); transform: scale(calc(var(--touch-scale, 1) * var(--slider-scale, 1))); transform-origin: left bottom; }
 #touch .steerpad.down { background: rgba(25,230,255,0.22); }
 #touch .steerpad .knob { position: absolute; left: calc(50% - 30px); top: 11px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.28); border: 2px solid rgba(255,255,255,0.7); pointer-events: none; }
 .t-right button.nitro { right: 18px; bottom: calc(max(22px, env(safe-area-inset-bottom)) + 90px); width: 84px; height: 84px; border-color: var(--cyan); color: var(--cyan); }
@@ -229,3 +229,9 @@ label.set small { display: block; color: var(--dim); font-size: 11px; }
 .mission .bar i { display: block; height: 100%; background: linear-gradient(90deg, #19e6ff, #7bff9a); }
 .mission.done { opacity: 0.55; }
 .mission small { opacity: 0.7; min-width: 54px; text-align: right; }
+
+/* keyboard / gamepad: the steering slider is only an indicator (no other touch buttons) */
+body.steer-ind.racing #touch { display: block; }
+body.steer-ind #touch button { display: none; }
+body.steer-ind #touch .steerpad { pointer-events: none; opacity: 0.8; left: calc(50% + var(--slider-x, 0px)); right: auto; transform: translateX(-50%) scale(calc(0.62 * var(--slider-scale, 1))); transform-origin: center bottom; bottom: calc(62px + var(--slider-y, 40px)); }
+body.steer-ind .hud-bl { bottom: 12px; }

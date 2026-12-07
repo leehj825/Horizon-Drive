@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { onCarLoaded } from './vehicle/cmfCar';
+import { updateSteerPad } from './ui/touch';
 import { Music } from './audio/Music';
 import { Synth } from './audio/Synth';
 import { CameraRig } from './camera/CameraRig';
@@ -302,7 +303,11 @@ export class Game implements MenuHost {
     this.rig.shakeScale = st.shake;
     this.input.sensitivity = st.steer;
     this.sfx.setVolume(st.volume);
-    document.documentElement.style.setProperty('--touch-scale', String(st.touchScale));
+    const rs = document.documentElement.style;
+    rs.setProperty('--touch-scale', String(st.touchScale));
+    rs.setProperty('--slider-y', `${st.sliderY}px`);
+    rs.setProperty('--slider-x', `${st.sliderX}px`);
+    rs.setProperty('--slider-scale', String(st.sliderScale));
     if (st.quality !== this.qualityKey) {
       this.qualityKey = st.quality;
       const b = this.baseQuality;
@@ -660,6 +665,7 @@ export class Game implements MenuHost {
     if (inp.consume('KeyM')) { this.save.data.muted = !this.save.data.muted; this.sfx.setMuted(this.save.data.muted); this.save.save(); }
 
     let ctl = inp.poll(dt);
+    updateSteerPad(ctl.steer);
     if (this.state === 'race' && this.race) {
       const race = this.race;
       if (this.autopilot) { this.autopilot.others = race.everyone; ctl = this.autopilot.update(this.player, dt); }
