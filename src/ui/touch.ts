@@ -5,7 +5,12 @@ export function setupTouch(input: Input): void {
   const root = document.getElementById('touch');
   if (!root) return;
   const forced = new URLSearchParams(location.search).has('touch');
-  if (!forced && !matchMedia('(pointer: coarse)').matches) return;
+  if (!forced && !matchMedia('(pointer: coarse)').matches) {
+    // keyboard / gamepad: show the steering slider as a read-only indicator
+    document.body.classList.add('steer-ind');
+    root.hidden = false;
+    return;
+  }
   input.touch = true;
   root.hidden = false;
   document.body.classList.add('is-touch');
@@ -38,4 +43,13 @@ export function setupTouch(input: Input): void {
     el.addEventListener('pointercancel', off);
     el.addEventListener('pointerleave', off);
   });
+}
+
+/** Moves the steering slider's knob to the current steering (keyboard, gamepad or touch). */
+export function updateSteerPad(steer: number): void {
+  const pad = document.getElementById('steerpad');
+  const knob = pad?.querySelector<HTMLElement>('.knob');
+  if (!pad || !knob || pad.classList.contains('down')) return; // while touched, the thumb positions the knob
+  const half = pad.clientWidth / 2 - 14;
+  knob.style.transform = `translateX(${Math.max(-1, Math.min(1, steer)) * half}px)`;
 }

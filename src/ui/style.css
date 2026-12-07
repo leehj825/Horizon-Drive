@@ -229,3 +229,9 @@ label.set small { display: block; color: var(--dim); font-size: 11px; }
 .mission .bar i { display: block; height: 100%; background: linear-gradient(90deg, #19e6ff, #7bff9a); }
 .mission.done { opacity: 0.55; }
 .mission small { opacity: 0.7; min-width: 54px; text-align: right; }
+
+/* keyboard / gamepad: the steering slider is only an indicator (no other touch buttons) */
+body.steer-ind.racing #touch { display: block; }
+body.steer-ind #touch button { display: none; }
+body.steer-ind #touch .steerpad { pointer-events: none; opacity: 0.8; left: 50%; right: auto; transform: translateX(-50%) scale(0.62); transform-origin: center bottom; bottom: 62px; }
+body.steer-ind .hud-bl { bottom: 12px; }
