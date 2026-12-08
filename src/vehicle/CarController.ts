@@ -111,6 +111,8 @@ export class CarController {
   private prevS = 0;
   private hint = -1;
   private driftGrace = 0;
+  private driftHeld = false;
+  private driftRelease = 0;
   private driftDirty = false;
   private padCooldown = 0;
   private wallContact = 0;
@@ -185,6 +187,8 @@ export class CarController {
     this.stunT = Math.max(0, this.stunT - dt);
     const steerIn = locked ? 0 : ctl.steer * (this.stunT > 0 ? 0.35 : 1);
     const hb = locked ? false : ctl.handbrake;
+    if (hb) this.driftRelease = 0.7; else this.driftRelease = Math.max(0, this.driftRelease - dt);
+    this.driftHeld = hb || this.driftRelease > 0; // the drift carries on a moment after the button is released
     const track = this.track;
     const preset = track.preset;
 
@@ -255,10 +259,9 @@ export class CarController {
       if (hb) vf *= Math.exp((this.drifting && vf > 6 && !this.offroad ? -0.35 : -0.9) * dt);
       if (this.offroad && vf > maxSpeed) vf -= (vf - maxSpeed) * Math.min(1, dt * 3);
 
-      const hardTurn = Math.abs(steerIn) > 0.5 && speedAbs > st.maxSpeed * 0.63;
-      // a handbrake drift keeps enough side force to carve an arc (the nose leads, the car follows the curve) instead of sliding straight on
+            // a handbrake drift keeps enough side force to carve an arc (the nose leads, the car follows the curve) instead of sliding straight on
       const slideNow = hb && this.drifting && vf > 6 && !this.offroad;
-      const grip = (slideNow ? DRIFT_ARC_GRIP : hb ? 1.1 : hardTurn ? st.grip * 0.47 : st.grip) * gripMul;
+      const grip = (slideNow ? DRIFT_ARC_GRIP : hb ? 1.1 : st.grip) * gripMul;
       const vl0 = vl;
       vl *= Math.exp(-grip * dt);
       // a sliding tyre scrubs speed: the lateral momentum it kills is partly paid for by forward speed
@@ -269,7 +272,7 @@ export class CarController {
       // outside a drift the tail simply follows the velocity so a slide self-corrects.
       if (vf > 2) {
         const raw = Math.atan2(vl, vf);
-        const inDrift = this.drifting && vf > 6 && !this.offroad && (hb || Math.abs(raw) > 0.22);
+        const inDrift = this.drifting && vf > 6 && !this.offroad;
         if (inDrift) {
           const target = THREE.MathUtils.clamp(steerIn, -1, 1) * (hb ? 0.6 : 0.45);
           const k = hb ? 1.0 : throttle > 0 ? 1.8 : 3.0;
@@ -333,7 +336,8 @@ export class CarController {
 
   private updateDrift(dt: number, s: number): void {
     const wasDrifting = this.drifting;
-    const slipping = !this.airborne && Math.abs(this.lateralSpeed) > 3.2 && this.speed > 8;
+    // a drift is started with the drift (handbrake) button; steering alone never drifts
+    const slipping = !this.airborne && Math.abs(this.lateralSpeed) > 3.2 && this.speed > 8 && this.driftHeld;
     if (slipping) {
       this.drifting = true;
       this.driftGrace = 0.28;
