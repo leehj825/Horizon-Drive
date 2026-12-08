@@ -354,16 +354,19 @@ export class CarController {
     let v = Math.hypot(this.vx, this.vz);
     let phi = Math.atan2(this.vx, this.vz);
     // path: steering bends it (left -> curves left, right -> curves right); a small lean toward the drift side keeps a slide going
-    phi += (d * 0.12 + tau * 0.6) * dt;
+    // steering into the drift bends the path harder (and costs speed, below); counter-steering lets it slide out that way
+    const intoNow = tau * d;
+    phi += (d * 0.12 + tau * (intoNow > 0 ? 0.95 : 0.65)) * dt;
     // nose: leads the travel direction by the drift angle (more when steering into the drift, less against it)
     const into = tau * d;
-    const beta = 0.62 + 0.28 * Math.max(0, into) - 0.12 * Math.max(0, -into);
+    const beta = 0.62 + 0.28 * Math.max(0, into) + 0.5 * Math.max(0, -into); // counter-steering swings the path away while the nose stays put
     const target = phi + d * beta;
     let diff = target - this.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     this.heading += diff * Math.min(1, 7 * dt);
     // speed: the sliding tyres bleed some speed; throttle keeps the slide going
-    v *= Math.exp(-0.35 * dt);
+    // steering into the drift scrubs speed, counter-steering carries it
+    v *= Math.exp(-(0.3 + 1.1 * Math.max(0, intoNow) - 0.22 * Math.max(0, -intoNow)) * dt);
     if (throttle > 0 && v < maxSpeed * 0.92) v += accel * 0.4 * dt;
     else if (throttle < 0) v = Math.max(0, v - 30 * dt);
     this.vx = Math.sin(phi) * v;
