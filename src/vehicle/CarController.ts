@@ -48,6 +48,8 @@ const WALL_BOUNCE = 0.25;
  * handbrake drift, nitro, ramps. Racing additions: track-relative surface logic, walls, boost pads,
  * drift scoring that feeds nitro.
  */
+const speedAbsNow = (x: number, z: number): number => Math.hypot(x, z);
+
 /** Side grip while handbrake-drifting: higher = tighter arc. */
 const DRIFT_ARC_GRIP = 4.5;
 
@@ -113,6 +115,10 @@ export class CarController {
   private driftGrace = 0;
   private driftHeld = false;
   private driftRelease = 0;
+  /** Which way the current drift leans (+1 / -1 in heading-increase terms), and how long the opposite steering has been held. */
+  private driftDir = 0;
+  private driftFlip = 0;
+  private lastSteerSign = 1;
   private driftDirty = false;
   private padCooldown = 0;
   private wallContact = 0;
@@ -225,6 +231,11 @@ export class CarController {
     if (boosting) maxSpeed = Math.max(maxSpeed, st.maxSpeed * 1.32);
 
     const grounded = !this.airborne;
+    // drift button held at speed: the nose swings into the corner while the car keeps skidding along its old path;
+    // steering then bends the path (and the nose follows with a lag) instead of turning the car like normal driving
+    const driftMode = grounded && hb && speedAbsNow(this.vx, this.vz) > 9 && !this.offroad && !locked;
+    if (driftMode) this.driftStep(dt, steerIn, throttle, st.accel, maxSpeed);
+    else this.driftDir = 0;
 
     // --- steering ---
     const speedAbs = Math.abs(vf);
@@ -237,7 +248,7 @@ export class CarController {
       if (a > 0.22) steerScale = Math.max(0.05, 1 - (a - 0.22) / (lim - 0.22));
     }
     const steerRate = -steerIn * 2.5 * authority * dir * (hb ? 1.6 : 1) * (grounded ? 1 : 0.25) * steerScale;
-    this.heading += steerRate * dt;
+    if (!driftMode) this.heading += steerRate * dt;
     if (this.damage > 0.15 && throttle > 0 && speedAbs > 10 && grounded) this.heading += this.pullDir * this.damage * 0.1 * dt * Math.min(1, speedAbs / 30);
     fx_ = Math.sin(this.heading); fz_ = Math.cos(this.heading);
     sx = Math.cos(this.heading); sz = -Math.sin(this.heading);
@@ -245,7 +256,7 @@ export class CarController {
     vl = this.vx * sx + this.vz * sz;
 
     // --- longitudinal ---
-    if (grounded) {
+    if (grounded && !driftMode) {
       if (throttle > 0) {
         const boostMul = (wantsNitro ? NITRO_BOOST : 1) * (boosting ? 1.6 : 1) * (1 + 0.35 * this.draft);
         if (vf < maxSpeed) vf += st.accel * boostMul * (1 - Math.max(0, vf) / (maxSpeed + 8)) * dt * (0.55 + 0.45 * Math.min(1, gripMul + 0.2));
@@ -332,6 +343,36 @@ export class CarController {
       if (wantsNitro || boosting) fx.flame(this.position.x - fx_ * 2.3, this.position.y + 0.55, this.position.z - fz_ * 2.3, -fx_ * 6, -fz_ * 6);
     }
     this.syncModel(dt, ctl);
+  }
+
+  /** One step of a button drift (see update): path bends with the steering, the nose leads it by the drift angle. */
+  private driftStep(dt: number, steerIn: number, throttle: number, accel: number, maxSpeed: number): void {
+    const tau = -steerIn; // + = heading increases
+    if (Math.abs(steerIn) > 0.2) this.lastSteerSign = Math.sign(tau);
+    if (this.driftDir === 0) this.driftDir = Math.abs(steerIn) > 0.15 ? Math.sign(tau) : this.lastSteerSign;
+    // holding the opposite steering for a moment flips the drift to the other side
+    if (Math.abs(steerIn) > 0.5 && Math.sign(tau) !== this.driftDir) {
+      this.driftFlip += dt;
+      if (this.driftFlip > 0.9) { this.driftDir = Math.sign(tau); this.driftFlip = 0; }
+    } else this.driftFlip = Math.max(0, this.driftFlip - dt * 2);
+    const d = this.driftDir;
+    let v = Math.hypot(this.vx, this.vz);
+    let phi = Math.atan2(this.vx, this.vz);
+    // path: steering bends it (left -> curves left, right -> curves right); a small lean toward the drift side keeps a slide going
+    phi += (d * 0.12 + tau * 0.6) * dt;
+    // nose: leads the travel direction by the drift angle (more when steering into the drift, less against it)
+    const into = tau * d;
+    const beta = 0.62 + 0.28 * Math.max(0, into) - 0.12 * Math.max(0, -into);
+    const target = phi + d * beta;
+    let diff = target - this.heading;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    this.heading += diff * Math.min(1, 7 * dt);
+    // speed: the sliding tyres bleed some speed; throttle keeps the slide going
+    v *= Math.exp(-0.35 * dt);
+    if (throttle > 0 && v < maxSpeed * 0.92) v += accel * 0.4 * dt;
+    else if (throttle < 0) v = Math.max(0, v - 30 * dt);
+    this.vx = Math.sin(phi) * v;
+    this.vz = Math.cos(phi) * v;
   }
 
   private updateDrift(dt: number, s: number): void {
