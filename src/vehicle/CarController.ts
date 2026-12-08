@@ -115,9 +115,8 @@ export class CarController {
   private driftGrace = 0;
   private driftHeld = false;
   private driftRelease = 0;
-  /** Which way the current drift leans (+1 / -1 in heading-increase terms), and how long the opposite steering has been held. */
+  /** Which way the current drift leans (+1 / -1 in heading-increase terms); set when the drift button is pressed. */
   private driftDir = 0;
-  private driftFlip = 0;
   private lastSteerSign = 1;
   private driftDirty = false;
   private padCooldown = 0;
@@ -350,11 +349,7 @@ export class CarController {
     const tau = -steerIn; // + = heading increases
     if (Math.abs(steerIn) > 0.2) this.lastSteerSign = Math.sign(tau);
     if (this.driftDir === 0) this.driftDir = Math.abs(steerIn) > 0.15 ? Math.sign(tau) : this.lastSteerSign;
-    // holding the opposite steering for a moment flips the drift to the other side
-    if (Math.abs(steerIn) > 0.5 && Math.sign(tau) !== this.driftDir) {
-      this.driftFlip += dt;
-      if (this.driftFlip > 0.9) { this.driftDir = Math.sign(tau); this.driftFlip = 0; }
-    } else this.driftFlip = Math.max(0, this.driftFlip - dt * 2);
+    // the lean is fixed for the whole drift; it only changes when the button is released and pressed again
     const d = this.driftDir;
     let v = Math.hypot(this.vx, this.vz);
     let phi = Math.atan2(this.vx, this.vz);
