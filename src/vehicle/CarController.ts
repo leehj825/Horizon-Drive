@@ -223,7 +223,13 @@ export class CarController {
     const speedAbs = Math.abs(vf);
     const authority = (Math.min(1, speedAbs / 7) / (1 + speedAbs / 48)) * (0.65 + 0.35 * Math.min(1, gripMul));
     const dir = vf >= -0.5 ? 1 : -1;
-    const steerRate = -steerIn * 2.5 * authority * dir * (hb ? 1.6 : 1) * (grounded ? 1 : 0.25);
+    // in a drift the steering only opens the slip angle up to its limit (no spinning out), the weathervane below holds it there
+    let steerScale = 1;
+    if (this.drifting && vf > 6 && !this.offroad && Math.sign(vl) === Math.sign(steerIn)) {
+      const lim = hb ? 0.6 : 0.45, a = Math.abs(Math.atan2(vl, vf));
+      if (a > 0.22) steerScale = Math.max(0.05, 1 - (a - 0.22) / (lim - 0.22));
+    }
+    const steerRate = -steerIn * 2.5 * authority * dir * (hb ? 1.6 : 1) * (grounded ? 1 : 0.25) * steerScale;
     this.heading += steerRate * dt;
     if (this.damage > 0.15 && throttle > 0 && speedAbs > 10 && grounded) this.heading += this.pullDir * this.damage * 0.1 * dt * Math.min(1, speedAbs / 30);
     fx_ = Math.sin(this.heading); fz_ = Math.cos(this.heading);
@@ -253,13 +259,22 @@ export class CarController {
       // a sliding tyre scrubs speed: the lateral momentum it kills is partly paid for by forward speed
       const scrub = (Math.abs(vl0) - Math.abs(vl)) * 0.25;
       if (Math.abs(vl0) > 1.5 && vf > 0) vf = Math.max(0, vf - scrub);
-      // weathervane: the tail follows the velocity, so a slide self-corrects unless it is held with throttle, handbrake or steering
+      // slip angle control: in a drift the steering sets how far the nose points into the corner relative to the travel
+      // direction (steer in = more angle, steer out = less, throttle holds it, lifting lets it straighten);
+      // outside a drift the tail simply follows the velocity so a slide self-corrects.
       if (vf > 2) {
         const raw = Math.atan2(vl, vf);
-        const slip = Math.sign(raw) * Math.max(0, Math.abs(raw) - 0.22); // only a real slide self-corrects; normal cornering is untouched
-        const k = hb ? 0.5 : throttle > 0 ? 2.0 : 3.0;
-        const counter = steerIn !== 0 && Math.sign(-steerIn) === Math.sign(slip) ? 0.4 : 1; // counter-steer holds the angle
-        this.heading += slip * k * counter * dt * Math.min(1, gripMul);
+        const inDrift = this.drifting && vf > 6 && !this.offroad && (hb || Math.abs(raw) > 0.22);
+        if (inDrift) {
+          const target = THREE.MathUtils.clamp(steerIn, -1, 1) * (hb ? 0.6 : 0.45);
+          const k = hb ? 1.0 : throttle > 0 ? 1.8 : 3.0;
+          this.heading += (raw - target) * k * dt * Math.min(1, gripMul);
+        } else {
+          const slip = Math.sign(raw) * Math.max(0, Math.abs(raw) - 0.22); // only a real slide self-corrects; normal cornering is untouched
+          const k = hb ? 0.5 : throttle > 0 ? 2.0 : 3.0;
+          const counter = steerIn !== 0 && Math.sign(-steerIn) === Math.sign(slip) ? 0.4 : 1; // counter-steer holds the angle
+          this.heading += slip * k * counter * dt * Math.min(1, gripMul);
+        }
       }
     }
 
@@ -463,7 +478,9 @@ export class CarController {
     this.pitch += (targetPitch - this.pitch) * k;
     m.body.rotation.set(this.pitch, 0, this.roll + this.extraRoll);
 
-    const steer = ctl ? -ctl.steer * 0.5 : 0;
+    // in a slide the front wheels point along the travel direction (counter-steer); otherwise they follow the input
+    const slipAng = this.forwardSpeed > 4 ? Math.atan2(this.lateralSpeed, this.forwardSpeed) : 0;
+    const steer = this.drifting && Math.abs(slipAng) > 0.1 ? THREE.MathUtils.clamp(slipAng, -0.6, 0.6) : ctl ? -ctl.steer * 0.5 : 0;
     this.steerVis += (steer - this.steerVis) * (1 - Math.exp(-dt * 14));
     this.wheelSpin += (this.forwardSpeed * dt) / m.wheelRadius;
     for (const p of m.frontPivots) p.rotation.y = this.steerVis;
