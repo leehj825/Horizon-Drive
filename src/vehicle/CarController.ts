@@ -48,6 +48,9 @@ const WALL_BOUNCE = 0.25;
  * handbrake drift, nitro, ramps. Racing additions: track-relative surface logic, walls, boost pads,
  * drift scoring that feeds nitro.
  */
+/** Side grip while handbrake-drifting: higher = tighter arc. */
+const DRIFT_ARC_GRIP = 4.5;
+
 export class CarController {
   position = new THREE.Vector3();
   heading = 0;
@@ -249,15 +252,17 @@ export class CarController {
       } else {
         vf *= Math.exp(-0.45 * dt);
       }
-      if (hb) vf *= Math.exp(-0.9 * dt);
+      if (hb) vf *= Math.exp((this.drifting && vf > 6 && !this.offroad ? -0.35 : -0.9) * dt);
       if (this.offroad && vf > maxSpeed) vf -= (vf - maxSpeed) * Math.min(1, dt * 3);
 
       const hardTurn = Math.abs(steerIn) > 0.5 && speedAbs > st.maxSpeed * 0.63;
-      const grip = (hb ? 1.1 : hardTurn ? st.grip * 0.47 : st.grip) * gripMul;
+      // a handbrake drift keeps enough side force to carve an arc (the nose leads, the car follows the curve) instead of sliding straight on
+      const slideNow = hb && this.drifting && vf > 6 && !this.offroad;
+      const grip = (slideNow ? DRIFT_ARC_GRIP : hb ? 1.1 : hardTurn ? st.grip * 0.47 : st.grip) * gripMul;
       const vl0 = vl;
       vl *= Math.exp(-grip * dt);
       // a sliding tyre scrubs speed: the lateral momentum it kills is partly paid for by forward speed
-      const scrub = (Math.abs(vl0) - Math.abs(vl)) * 0.25;
+      const scrub = (Math.abs(vl0) - Math.abs(vl)) * (slideNow ? 0.04 : 0.25);
       if (Math.abs(vl0) > 1.5 && vf > 0) vf = Math.max(0, vf - scrub);
       // slip angle control: in a drift the steering sets how far the nose points into the corner relative to the travel
       // direction (steer in = more angle, steer out = less, throttle holds it, lifting lets it straighten);
