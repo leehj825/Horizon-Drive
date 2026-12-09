@@ -48,6 +48,11 @@ const WALL_BOUNCE = 0.25;
  * handbrake drift, nitro, ramps. Racing additions: track-relative surface logic, walls, boost pads,
  * drift scoring that feeds nitro.
  */
+const speedAbsNow = (x: number, z: number): number => Math.hypot(x, z);
+
+/** Side grip while handbrake-drifting: higher = tighter arc. */
+const DRIFT_ARC_GRIP = 4.5;
+
 export class CarController {
   position = new THREE.Vector3();
   heading = 0;
@@ -108,6 +113,11 @@ export class CarController {
   private prevS = 0;
   private hint = -1;
   private driftGrace = 0;
+  private driftHeld = false;
+  private driftRelease = 0;
+  /** Which way the current drift leans (+1 / -1 in heading-increase terms); set when the drift button is pressed. */
+  private driftDir = 0;
+  private lastSteerSign = 1;
   private driftDirty = false;
   private padCooldown = 0;
   private wallContact = 0;
@@ -182,6 +192,8 @@ export class CarController {
     this.stunT = Math.max(0, this.stunT - dt);
     const steerIn = locked ? 0 : ctl.steer * (this.stunT > 0 ? 0.35 : 1);
     const hb = locked ? false : ctl.handbrake;
+    if (hb) this.driftRelease = 0.7; else this.driftRelease = Math.max(0, this.driftRelease - dt);
+    this.driftHeld = hb || this.driftRelease > 0; // the drift carries on a moment after the button is released
     const track = this.track;
     const preset = track.preset;
 
@@ -218,13 +230,24 @@ export class CarController {
     if (boosting) maxSpeed = Math.max(maxSpeed, st.maxSpeed * 1.32);
 
     const grounded = !this.airborne;
+    // drift button held at speed: the nose swings into the corner while the car keeps skidding along its old path;
+    // steering then bends the path (and the nose follows with a lag) instead of turning the car like normal driving
+    const driftMode = grounded && hb && speedAbsNow(this.vx, this.vz) > 9 && !this.offroad && !locked;
+    if (driftMode) this.driftStep(dt, steerIn, throttle, st.accel, maxSpeed);
+    else this.driftDir = 0;
 
     // --- steering ---
     const speedAbs = Math.abs(vf);
     const authority = (Math.min(1, speedAbs / 7) / (1 + speedAbs / 48)) * (0.65 + 0.35 * Math.min(1, gripMul));
     const dir = vf >= -0.5 ? 1 : -1;
-    const steerRate = -steerIn * 2.5 * authority * dir * (hb ? 1.6 : 1) * (grounded ? 1 : 0.25);
-    this.heading += steerRate * dt;
+    // in a drift the steering only opens the slip angle up to its limit (no spinning out), the weathervane below holds it there
+    let steerScale = 1;
+    if (this.drifting && vf > 6 && !this.offroad && Math.sign(vl) === Math.sign(steerIn)) {
+      const lim = hb ? 0.6 : 0.45, a = Math.abs(Math.atan2(vl, vf));
+      if (a > 0.22) steerScale = Math.max(0.05, 1 - (a - 0.22) / (lim - 0.22));
+    }
+    const steerRate = -steerIn * 2.5 * authority * dir * (hb ? 1.6 : 1) * (grounded ? 1 : 0.25) * steerScale;
+    if (!driftMode) this.heading += steerRate * dt;
     if (this.damage > 0.15 && throttle > 0 && speedAbs > 10 && grounded) this.heading += this.pullDir * this.damage * 0.1 * dt * Math.min(1, speedAbs / 30);
     fx_ = Math.sin(this.heading); fz_ = Math.cos(this.heading);
     sx = Math.cos(this.heading); sz = -Math.sin(this.heading);
@@ -232,7 +255,7 @@ export class CarController {
     vl = this.vx * sx + this.vz * sz;
 
     // --- longitudinal ---
-    if (grounded) {
+    if (grounded && !driftMode) {
       if (throttle > 0) {
         const boostMul = (wantsNitro ? NITRO_BOOST : 1) * (boosting ? 1.6 : 1) * (1 + 0.35 * this.draft);
         if (vf < maxSpeed) vf += st.accel * boostMul * (1 - Math.max(0, vf) / (maxSpeed + 8)) * dt * (0.55 + 0.45 * Math.min(1, gripMul + 0.2));
@@ -243,23 +266,33 @@ export class CarController {
       } else {
         vf *= Math.exp(-0.45 * dt);
       }
-      if (hb) vf *= Math.exp(-0.9 * dt);
+      if (hb) vf *= Math.exp((this.drifting && vf > 6 && !this.offroad ? -0.35 : -0.9) * dt);
       if (this.offroad && vf > maxSpeed) vf -= (vf - maxSpeed) * Math.min(1, dt * 3);
 
-      const hardTurn = Math.abs(steerIn) > 0.5 && speedAbs > st.maxSpeed * 0.63;
-      const grip = (hb ? 1.1 : hardTurn ? st.grip * 0.47 : st.grip) * gripMul;
+            // a handbrake drift keeps enough side force to carve an arc (the nose leads, the car follows the curve) instead of sliding straight on
+      const slideNow = hb && this.drifting && vf > 6 && !this.offroad;
+      const grip = (slideNow ? DRIFT_ARC_GRIP : hb ? 1.1 : st.grip) * gripMul;
       const vl0 = vl;
       vl *= Math.exp(-grip * dt);
       // a sliding tyre scrubs speed: the lateral momentum it kills is partly paid for by forward speed
-      const scrub = (Math.abs(vl0) - Math.abs(vl)) * 0.25;
+      const scrub = (Math.abs(vl0) - Math.abs(vl)) * (slideNow ? 0.04 : 0.25);
       if (Math.abs(vl0) > 1.5 && vf > 0) vf = Math.max(0, vf - scrub);
-      // weathervane: the tail follows the velocity, so a slide self-corrects unless it is held with throttle, handbrake or steering
+      // slip angle control: in a drift the steering sets how far the nose points into the corner relative to the travel
+      // direction (steer in = more angle, steer out = less, throttle holds it, lifting lets it straighten);
+      // outside a drift the tail simply follows the velocity so a slide self-corrects.
       if (vf > 2) {
         const raw = Math.atan2(vl, vf);
-        const slip = Math.sign(raw) * Math.max(0, Math.abs(raw) - 0.22); // only a real slide self-corrects; normal cornering is untouched
-        const k = hb ? 0.5 : throttle > 0 ? 2.0 : 3.0;
-        const counter = steerIn !== 0 && Math.sign(-steerIn) === Math.sign(slip) ? 0.4 : 1; // counter-steer holds the angle
-        this.heading += slip * k * counter * dt * Math.min(1, gripMul);
+        const inDrift = this.drifting && vf > 6 && !this.offroad;
+        if (inDrift) {
+          const target = THREE.MathUtils.clamp(steerIn, -1, 1) * (hb ? 0.6 : 0.45);
+          const k = hb ? 1.0 : throttle > 0 ? 1.8 : 3.0;
+          this.heading += (raw - target) * k * dt * Math.min(1, gripMul);
+        } else {
+          const slip = Math.sign(raw) * Math.max(0, Math.abs(raw) - 0.22); // only a real slide self-corrects; normal cornering is untouched
+          const k = hb ? 0.5 : throttle > 0 ? 2.0 : 3.0;
+          const counter = steerIn !== 0 && Math.sign(-steerIn) === Math.sign(slip) ? 0.4 : 1; // counter-steer holds the angle
+          this.heading += slip * k * counter * dt * Math.min(1, gripMul);
+        }
       }
     }
 
@@ -311,9 +344,39 @@ export class CarController {
     this.syncModel(dt, ctl);
   }
 
+  /** One step of a button drift (see update): path bends with the steering, the nose leads it by the drift angle. */
+  private driftStep(dt: number, steerIn: number, throttle: number, accel: number, maxSpeed: number): void {
+    const tau = -steerIn; // + = heading increases
+    if (Math.abs(steerIn) > 0.2) this.lastSteerSign = Math.sign(tau);
+    if (this.driftDir === 0) this.driftDir = Math.abs(steerIn) > 0.15 ? Math.sign(tau) : this.lastSteerSign;
+    // the lean is fixed for the whole drift; it only changes when the button is released and pressed again
+    const d = this.driftDir;
+    let v = Math.hypot(this.vx, this.vz);
+    let phi = Math.atan2(this.vx, this.vz);
+    // path: steering bends it (left -> curves left, right -> curves right); a small lean toward the drift side keeps a slide going
+    // steering into the drift bends the path harder (and costs speed, below); counter-steering lets it slide out that way
+    const intoNow = tau * d;
+    phi += (d * 0.12 + tau * (intoNow > 0 ? 0.95 : 0.65)) * dt;
+    // nose: leads the travel direction by the drift angle (more when steering into the drift, less against it)
+    const into = tau * d;
+    const beta = 0.62 + 0.28 * Math.max(0, into) + 0.5 * Math.max(0, -into); // counter-steering swings the path away while the nose stays put
+    const target = phi + d * beta;
+    let diff = target - this.heading;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    this.heading += diff * Math.min(1, 7 * dt);
+    // speed: the sliding tyres bleed some speed; throttle keeps the slide going
+    // steering into the drift scrubs speed, counter-steering carries it
+    v *= Math.exp(-(0.3 + 1.1 * Math.max(0, intoNow) - 0.22 * Math.max(0, -intoNow)) * dt);
+    if (throttle > 0 && v < maxSpeed * 0.92) v += accel * 0.4 * dt;
+    else if (throttle < 0) v = Math.max(0, v - 30 * dt);
+    this.vx = Math.sin(phi) * v;
+    this.vz = Math.cos(phi) * v;
+  }
+
   private updateDrift(dt: number, s: number): void {
     const wasDrifting = this.drifting;
-    const slipping = !this.airborne && Math.abs(this.lateralSpeed) > 3.2 && this.speed > 8;
+    // a drift is started with the drift (handbrake) button; steering alone never drifts
+    const slipping = !this.airborne && Math.abs(this.lateralSpeed) > 3.2 && this.speed > 8 && this.driftHeld;
     if (slipping) {
       this.drifting = true;
       this.driftGrace = 0.28;
@@ -463,7 +526,9 @@ export class CarController {
     this.pitch += (targetPitch - this.pitch) * k;
     m.body.rotation.set(this.pitch, 0, this.roll + this.extraRoll);
 
-    const steer = ctl ? -ctl.steer * 0.5 : 0;
+    // in a slide the front wheels point along the travel direction (counter-steer); otherwise they follow the input
+    const slipAng = this.forwardSpeed > 4 ? Math.atan2(this.lateralSpeed, this.forwardSpeed) : 0;
+    const steer = this.drifting && Math.abs(slipAng) > 0.1 ? THREE.MathUtils.clamp(slipAng, -0.6, 0.6) : ctl ? -ctl.steer * 0.5 : 0;
     this.steerVis += (steer - this.steerVis) * (1 - Math.exp(-dt * 14));
     this.wheelSpin += (this.forwardSpeed * dt) / m.wheelRadius;
     for (const p of m.frontPivots) p.rotation.y = this.steerVis;

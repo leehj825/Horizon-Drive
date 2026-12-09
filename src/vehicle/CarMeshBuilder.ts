@@ -510,71 +510,56 @@ export function buildCar(style: CarStyle): CarModel {
 
   const suspensionSlot = new THREE.Group(); suspensionSlot.name = 'suspensionSlot';
   const boosterSlot = new THREE.Group(); boosterSlot.name = 'boosterSlot';
-  boosterSlot.position.set(0, D.wingY + 0.08, -hl + 1.0);
   const utilitySlot = new THREE.Group(); utilitySlot.name = 'utilitySlot';
   body.add(suspensionSlot, boosterSlot, utilitySlot);
 
+  // Upgrade parts are kept low-key and hug the body: dark satin lips, skirts and tips sized from the car itself
+  // (suspension kits mostly just change the ride height).
+  const hw = (cmf ? cmf.width * scale : D.width) / 2;
+  const roofY = cmf?.roof ? cmf.roof * scale : K.cabinTop;
+  const wz = cmf && cmf.wheels.length ? cmf.wheels.reduce((a, w) => a + Math.abs(w.cz), 0) / cmf.wheels.length * scale : D.wheelZ;
+  const satin = ghostify(mat(0x15171c, { roughness: 0.5, metalness: 0.35 }));
+  const steel = ghostify(mat(0x8a8f98, { roughness: 0.25, metalness: 0.9 }));
   const lib: Record<EquipmentId, () => THREE.Group> = {
+    // low-kit: slim side skirts between the wheels (the body also sits lower)
     susp_street: () => {
       const g = new THREE.Group();
-      const skirt = ghostify(mat(0x20242f));
-      const glow = ghostify(mat(0x19e6ff, { emissive: 0x19e6ff, emissiveIntensity: 1.4 }));
-      for (const sx of [-1, 1]) {
-        g.add(bx(0.14, 0.2, 2.6, skirt, sx * 1.02, 0.34, 0));
-        g.add(bx(0.05, 0.05, 2.4, glow, sx * 1.1, 0.26, 0));
-      }
-      g.position.y = -0.03;
+      const len = Math.max(0.6, 2 * wz - wheelR * 2.3);
+      for (const sx of [-1, 1]) g.add(bx(0.05, 0.09, len, satin, sx * (hw * 0.96), wheelR * 0.62, 0));
       return g;
     },
-    susp_offroad: () => {
-      const g = new THREE.Group();
-      const m = ghostify(mat(0x3a3f4a, { roughness: 0.9 }));
-      const lamp = ghostify(mat(0xfff1b0, { emissive: 0xffe08a, emissiveIntensity: 1.5 }));
-      for (const [x, z] of [[-0.98, 1.4], [0.98, 1.4], [-0.98, -1.4], [0.98, -1.4]]) g.add(bx(0.46, 0.08, 0.95, m, x, 0.84, z));
-      g.add(bx(1.5, 0.06, 1.5, m, 0, 1.31, -0.28));
-      for (const sx of [-0.5, 0, 0.5]) g.add(bx(0.2, 0.14, 0.2, lamp, sx, 1.4, 0.4));
-      g.position.y = 0.0;
-      return g;
-    },
+    // lift kit: only the ride height changes
+    susp_offroad: () => new THREE.Group(),
+    // twin exhaust tips poking out of the rear bumper
     boost_twin: () => {
       const g = new THREE.Group();
-      const tank = ghostify(mat(0x2b6cff, { metalness: 0.5, roughness: 0.3 }));
-      const cap = ghostify(mat(0x9fe8ff, { emissive: 0x6fd6ff, emissiveIntensity: 1.3 }));
-      const geo = new THREE.CylinderGeometry(0.19, 0.19, 1.3, 10); geo.rotateX(Math.PI / 2); geos.push(geo);
-      const capGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.12, 10); capGeo.rotateX(Math.PI / 2); geos.push(capGeo);
-      for (const sx of [-0.4, 0.4]) {
-        const t = new THREE.Mesh(geo, tank); t.position.set(sx, 0, 0); t.castShadow = true;
-        const c = new THREE.Mesh(capGeo, cap); c.position.set(sx, 0, -0.68);
-        g.add(t, c);
+      const geo = new THREE.CylinderGeometry(0.055, 0.065, 0.15, 12); geo.rotateX(Math.PI / 2); geos.push(geo);
+      for (const sx of [-1, 1]) {
+        const t = new THREE.Mesh(geo, steel);
+        t.position.set(sx * hw * 0.46, wheelR * 0.78, -hl + 0.03);
+        g.add(t);
       }
       return g;
     },
+    // rear diffuser
     boost_drift: () => {
       const g = new THREE.Group();
-      const fin = ghostify(mat(0xff3fa6, { emissive: 0xff2a85, emissiveIntensity: 1.1 }));
-      const base = ghostify(mat(0x20242f));
-      g.add(bx(1.2, 0.12, 0.6, base, 0, 0, 0));
-      for (const sx of [-0.5, -0.25, 0.25, 0.5]) g.add(bx(0.07, 0.45, 0.5, fin, sx, 0.26, 0));
+      g.add(bx(hw * 1.5, 0.035, 0.34, satin, 0, wheelR * 0.42, -hl + 0.2));
+      for (const sx of [-0.5, -0.17, 0.17, 0.5]) g.add(bx(0.03, 0.09, 0.3, satin, sx * hw * 0.7, wheelR * 0.5, -hl + 0.2));
       return g;
     },
+    // small roof antenna
     util_magnet: () => {
       const g = new THREE.Group();
-      const m = ghostify(mat(0xffc400, { emissive: 0xff9d00, emissiveIntensity: 0.9, metalness: 0.6 }));
-      const geo = new THREE.TorusGeometry(0.34, 0.1, 6, 12); geos.push(geo);
-      const ring = new THREE.Mesh(geo, m);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(0, 1.55, 0.1);
-      g.add(ring);
-      g.add(bx(0.12, 0.3, 0.12, ghostify(mat(0x20242f)), 0, 1.38, 0.1));
+      g.add(bx(0.025, 0.28, 0.025, satin, 0, roofY + 0.12, -0.2));
+      g.add(bx(0.05, 0.05, 0.05, ghostify(mat(0xffb300, { emissive: 0xff9d00, emissiveIntensity: 0.6 })), 0, roofY + 0.27, -0.2));
       return g;
     },
+    // front splitter / push bar
     util_bumper: () => {
       const g = new THREE.Group();
-      const m = ghostify(mat(0x3a3f4a, { metalness: 0.7, roughness: 0.35 }));
-      const spike = ghostify(mat(0xff5a36, { emissive: 0xff3a10, emissiveIntensity: 0.9 }));
-      g.add(bx(D.width + 0.2, 0.26, 0.3, m, 0, 0.42, hl + 0.21));
-      const geo = new THREE.ConeGeometry(0.1, 0.35, 5); geo.rotateX(Math.PI / 2); geos.push(geo);
-      for (const sx of [-0.8, -0.4, 0, 0.4, 0.8]) { const s = new THREE.Mesh(geo, spike); s.position.set(sx, 0.42, hl + 0.55); g.add(s); }
+      g.add(bx(hw * 1.7, 0.05, 0.3, satin, 0, wheelR * 0.5, hl - 0.13));
+      for (const sx of [-1, 1]) g.add(bx(0.05, 0.14, 0.26, satin, sx * hw * 0.82, wheelR * 0.58, hl - 0.15));
       return g;
     },
   };
@@ -601,7 +586,7 @@ export function buildCar(style: CarStyle): CarModel {
       }
       if (u && lib[u]) utilitySlot.add(lib[u]());
       // off-road lift raises the body a little, low-kit lowers it
-      body.position.y = s === 'susp_offroad' ? 0.14 : s === 'susp_street' ? -0.05 : 0;
+      body.position.y = s === 'susp_offroad' ? 0.05 : s === 'susp_street' ? -0.03 : 0;
     },
     setDamage(d: number) {
       if (Math.abs(d - lastDamage) < 0.01) return;

@@ -13,7 +13,7 @@ const un = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.char
 
 // atlas layout: body plan map (left) and side view map (right) on top, flat swatches in the bottom strip
 const AW = 512, AH = 512, MAPH = 0.86;
-const SW = { tyre: 0.08, rim: 0.28, dark: 0.48, black: 0.68, chrome: 0.88 };
+const SW = { tyre: 0.08, rim: 0.28, dark: 0.48, black: 0.66, paint: 0.78, chrome: 0.9 };
 const swV = 0.94;
 
 function swatch(g: THREE.BufferGeometry, u: number): THREE.BufferGeometry {
@@ -86,13 +86,32 @@ function bodyGeo(sp: CarSpec): THREE.BufferGeometry {
   const sideUv = (z: number, y: number): [number, number] => [0.5 + ((z - sp.zmin) / (sp.zmax - sp.zmin)) * 0.495 + 0.0025, (1 - y / sp.hmax) * MAPH];
   const addV = (x: number, y: number, z: number, uv: [number, number]) => { pos.push(x, y, z); uvs.push(uv[0], uv[1]); return pos.length / 3 - 1; };
   const dark: [number, number] = [SW.dark, swV];
-  // top
-  const t0 = pos.length / 3;
-  for (let s = 0; s < S; s++) for (let m = 0; m < M; m++) { const x = X(s, m), z = sp.zmin + s * dz; addV(x, Y(top, s, m), z, uvOf(x, z)); }
-  for (let s = 0; s < S - 1; s++) for (let m = 0; m < M - 1; m++) {
-    const a = t0 + s * M + m, b = a + 1, c = a + M, d = c + 1;
-    idx.push(a, b, c, b, d, c); // z increases with s, x with m: (a,b,c) faces +y
-  }
+  // top: nose and tail are steep, so the top-down colour map would smear down them; those stations get their own strip with a simple paint-to-black fascia gradient
+  const tc = (s: number) => (top[s * C] / 255) * sp.hmax;
+  // nose/tail zone: from each end up to where the centre line has risen to ~60 % of the hood/deck height
+  const zoneEnd = (dir: 1 | -1): { n: number; yz: number } => {
+    const e = dir > 0 ? 0 : S - 1;
+    let plateau = 0;
+    for (let k = 0; k < 28; k++) plateau = Math.max(plateau, tc(e + dir * k));
+    let n = 0;
+    while (n < 34 && tc(e + dir * n) < 0.85 * plateau) n++;
+    return { n, yz: 0.85 * plateau };
+  };
+  const zr = zoneEnd(1), zf = zoneEnd(-1);
+  const sR = zr.n, sF = S - 1 - zf.n;
+  const fascia = (y: number, yz: number): [number, number] => [SW.black + (SW.paint - SW.black) * Math.min(1, Math.max(0, (y - 0.5 * yz) / (0.35 * yz))), swV];
+  const yzAt = (s: number) => (s <= sR ? zr.yz : zf.yz);
+  const topGrid = (sA: number, sB: number, yz: number) => {
+    const g0 = pos.length / 3, n = sB - sA + 1;
+    for (let s = sA; s <= sB; s++) for (let m = 0; m < M; m++) { const x = X(s, m), z = sp.zmin + s * dz, y = Y(top, s, m); addV(x, y, z, yz > 0 ? fascia(y, yz) : uvOf(x, z)); }
+    for (let k = 0; k < n - 1; k++) for (let m = 0; m < M - 1; m++) {
+      const a = g0 + k * M + m, b = a + 1, c = a + M, d = c + 1;
+      idx.push(a, b, c, b, d, c); // z increases with s, x with m: (a,b,c) faces +y
+    }
+  };
+  if (sR > 0) topGrid(0, sR, zr.yz);
+  topGrid(sR, sF, 0);
+  if (sF < S - 1) topGrid(sF, S - 1, zf.yz);
   // bottom
   const b0 = pos.length / 3;
   for (let s = 0; s < S; s++) for (let m = 0; m < M; m++) { const x = X(s, m), z = sp.zmin + s * dz; addV(x, Y(bot, s, m), z, dark); }
@@ -106,7 +125,8 @@ function bodyGeo(sp: CarSpec): THREE.BufferGeometry {
     for (let s = 0; s < S; s++) {
       const x = X(s, m), z = sp.zmin + s * dz;
       const yt = Y(top, s, m), yb = Y(bot, s, m);
-      addV(x, yt, z, sideUv(z, yt)); addV(x, yb, z, sideUv(z, yb));
+      const nose = s <= sR || s >= sF;
+      addV(x, yt, z, nose ? fascia(yt, yzAt(s)) : sideUv(z, yt)); addV(x, yb, z, nose ? fascia(yb, yzAt(s)) : sideUv(z, yb));
     }
     for (let s = 0; s < S - 1; s++) {
       const a = s0 + s * 2, b = a + 1, c = a + 2, d = a + 3;
@@ -257,8 +277,8 @@ function atlas(sp: CarSpec): { img: ImageData; mrImg: ImageData } {
       } else if (v > 0.9 && v < 0.98) {
         const u = px / AW;
         const hit = Object.entries(SW).sort((a, c) => Math.abs(a[1] - u) - Math.abs(c[1] - u))[0][0];
-        [mg, mb] = hit === 'tyre' ? [230, 0] : hit === 'rim' ? [70, 230] : hit === 'dark' ? [150, 100] : hit === 'black' ? [200, 0] : [40, 255];
-        [r, g, b] = hit === 'tyre' ? [22, 23, 27] : hit === 'rim' ? [205, 210, 218] : hit === 'dark' ? [48, 50, 56] : hit === 'black' ? [10, 10, 12] : [235, 238, 244];
+        [mg, mb] = hit === 'tyre' ? [230, 0] : hit === 'rim' ? [70, 230] : hit === 'dark' ? [150, 100] : hit === 'black' ? [200, 0] : hit === 'paint' ? [cc[0][3], cc[0][4]] : [40, 255];
+        [r, g, b] = hit === 'tyre' ? [22, 23, 27] : hit === 'rim' ? [205, 210, 218] : hit === 'dark' ? [48, 50, 56] : hit === 'black' ? [10, 10, 12] : hit === 'paint' ? [cc[0][0], cc[0][1], cc[0][2]] : [235, 238, 244];
       }
       d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
       md[o] = 0; md[o + 1] = mg; md[o + 2] = mb; md[o + 3] = 255;
@@ -301,5 +321,6 @@ export function buildLoftCar(sp: CarSpec): CmfCar {
     return t;
   };
   const wheels: CmfWheel[] = sp.wheels.map((w) => ({ geo: wheelGeo(w.r, w.r * 0.7), cx: w.x, cy: w.y, cz: w.z, radius: w.r }));
-  return { body, wheels, width: sp.wmax * 2, height: sp.hmax, emissive: null, maps: { normal: null, metalRough }, paintTexture };
+  const roof = (Math.max(...un(sp.top)) / 255) * sp.hmax;
+  return { body, wheels, width: sp.wmax * 2, height: sp.hmax, roof, emissive: null, maps: { normal: null, metalRough }, paintTexture };
 }

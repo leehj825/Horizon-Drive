@@ -9,6 +9,7 @@ const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antial
 const sc = new THREE.Scene(); sc.background = new THREE.Color(0x8a93a0);
 sc.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.6)); const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(3, 5, 4); sc.add(dl);
 const car = buildCar({ color: Number(q.get('color') || 0xd02020), accent: 0xffffff, shape }); sc.add(car.root);
+if (q.get('lo')) { const [a, b, c] = q.get('lo').split(','); car.applyLoadout({ suspension: a || null, booster: b || null, utility: c || null }); }
 const cam = new THREE.PerspectiveCamera(30, 900 / 420, 0.1, 100);
 const views = q.get('a') ? [[Number(q.get('a')),Number(q.get('e')||0.1)],[Number(q.get('a')),Number(q.get('e')||0.1)],[Number(q.get('a')),Number(q.get('e')||0.1)],[Number(q.get('a')),Number(q.get('e')||0.1)]] : [[0.6,0.35],[2.4,0.2],[Math.PI-0.5,0.3],[Math.PI/2,0.05]];
 const DD = Number(q.get('d') || 9);
