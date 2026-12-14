@@ -366,8 +366,8 @@ export class CarController {
     this.heading += diff * Math.min(1, 7 * dt);
     // speed: the sliding tyres bleed some speed; throttle keeps the slide going
     // steering into the drift scrubs speed, counter-steering carries it
-    v *= Math.exp(-(0.3 + 1.1 * Math.max(0, intoNow) - 0.22 * Math.max(0, -intoNow)) * dt);
-    if (throttle > 0 && v < maxSpeed * 0.92) v += accel * 0.4 * dt;
+    v *= Math.exp(-(0.12 + 0.8 * Math.max(0, intoNow) - 0.1 * Math.max(0, -intoNow)) * dt);
+    if (throttle > 0 && v < maxSpeed * 0.96) v += accel * 0.7 * dt;
     else if (throttle < 0) v = Math.max(0, v - 30 * dt);
     this.vx = Math.sin(phi) * v;
     this.vz = Math.cos(phi) * v;
